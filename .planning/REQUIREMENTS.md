@@ -141,26 +141,70 @@ Explicitly excluded. Documented to prevent scope creep.
 
 ## Traceability
 
-Filled in by the roadmapper. Each v1 requirement maps to exactly one phase.
+Each v1 requirement maps to exactly one phase. See ROADMAP.md for full phase definitions.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| KSK-01 to KSK-08 | TBD | Pending |
-| OUT-01 to OUT-04 | TBD | Pending |
-| CAP-01 to CAP-05 | TBD | Pending |
-| DSP-01 to DSP-04 | TBD | Pending |
-| UI-01 to UI-07 | TBD | Pending |
-| SES-01 to SES-05 | TBD | Pending |
-| SAF-01 to SAF-04 | TBD | Pending |
-| PRE-01 to PRE-05 | TBD | Pending |
-| CAL-01 to CAL-05 | TBD | Pending |
-| VIS-01 to VIS-04 | TBD | Pending |
+| KSK-01 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-02 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-03 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-04 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-05 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-06 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-07 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| KSK-08 | Phase 0: Project Skeleton & Kiosk Shell | Pending |
+| OUT-01 | Phase 1: Audio Output Path | Pending |
+| OUT-02 | Phase 1: Audio Output Path | Pending |
+| OUT-03 | Phase 1: Audio Output Path | Pending |
+| OUT-04 | Phase 1: Audio Output Path | Pending |
+| CAP-01 | Phase 2: Capture Source | Pending |
+| CAP-02 | Phase 2: Capture Source | Pending |
+| CAP-03 | Phase 2: Capture Source | Pending |
+| CAP-04 | Phase 2: Capture Source | Pending |
+| CAP-05 | Phase 2: Capture Source | Pending |
+| DSP-01 | Phase 3: Band Split & Per-Zone Channels | Pending |
+| DSP-02 | Phase 3: Band Split & Per-Zone Channels | Pending |
+| DSP-03 | Phase 3: Band Split & Per-Zone Channels | Pending |
+| DSP-04 | Phase 3: Band Split & Per-Zone Channels | Pending |
+| UI-01 | Phase 4: Operator UI & Meters | Pending |
+| UI-02 | Phase 4: Operator UI & Meters | Pending |
+| UI-03 | Phase 4: Operator UI & Meters | Pending |
+| UI-04 | Phase 4: Operator UI & Meters | Pending |
+| UI-05 | Phase 4: Operator UI & Meters | Pending |
+| UI-06 | Phase 5: Profiles, Limiters & Safety | Pending |
+| UI-07 | Phase 4: Operator UI & Meters | Pending |
+| SES-01 | Phase 5: Profiles, Limiters & Safety | Pending |
+| SES-02 | Phase 4: Operator UI & Meters | Pending |
+| SES-03 | Phase 5: Profiles, Limiters & Safety | Pending |
+| SES-04 | Phase 4: Operator UI & Meters | Pending |
+| SES-05 | Phase 5: Profiles, Limiters & Safety | Pending |
+| SAF-01 | Phase 5: Profiles, Limiters & Safety | Pending |
+| SAF-02 | Phase 5: Profiles, Limiters & Safety | Pending |
+| SAF-03 | Phase 5: Profiles, Limiters & Safety | Pending |
+| SAF-04 | Phase 5: Profiles, Limiters & Safety | Pending |
+| PRE-01 | Phase 6: Presets & Service Mode | Pending |
+| PRE-02 | Phase 6: Presets & Service Mode | Pending |
+| PRE-03 | Phase 6: Presets & Service Mode | Pending |
+| PRE-04 | Phase 6: Presets & Service Mode | Pending |
+| PRE-05 | Phase 6: Presets & Service Mode | Pending |
+| CAL-01 | Phase 6: Presets & Service Mode | Pending |
+| CAL-02 | Phase 6: Presets & Service Mode | Pending |
+| CAL-03 | Phase 6: Presets & Service Mode | Pending |
+| CAL-04 | Phase 6: Presets & Service Mode | Pending |
+| CAL-05 | Phase 6: Presets & Service Mode | Pending |
+| VIS-01 | Phase 7: OSC Emission & Visual Companion | Pending |
+| VIS-02 | Phase 7: OSC Emission & Visual Companion | Pending |
+| VIS-03 | Phase 7: OSC Emission & Visual Companion | Pending |
+| VIS-04 | Phase 7: OSC Emission & Visual Companion | Pending |
+
+**Phase 8: Hardening & Install** introduces no new v1 requirement IDs — it re-verifies KSK-01..08, OUT-01..04, CAP-01..05, DSP-01..04, and SAF-01..04 under live venue conditions and gates opening night.
 
 **Coverage:**
-- v1 requirements: 47 total
-- Mapped to phases: 0 (roadmapper to populate)
-- Unmapped: 47 ⚠️ (will be 0 ✓ after roadmap)
+- v1 requirement IDs total: 51 (8 KSK + 4 OUT + 5 CAP + 4 DSP + 7 UI + 5 SES + 4 SAF + 5 PRE + 5 CAL + 4 VIS)
+- Mapped to phases: 51 ✓
+- Unmapped: 0 ✓
+- Note: The original document text said "47 total" but the actual ID count is 51. Roadmapper used the actual IDs as the source of truth.
 
 ---
 *Requirements defined: 2026-04-27*
-*Last updated: 2026-04-27 after initial definition*
+*Last updated: 2026-04-27 — traceability populated by roadmapper, all 51 IDs mapped to phases 0-7 (Phase 8 is verification-only)*
