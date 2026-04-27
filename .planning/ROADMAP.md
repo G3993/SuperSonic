@@ -38,7 +38,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. While the app runs, the display does not sleep, the system does not sleep, the screen saver does not engage, and Do Not Disturb suppresses all banners.
   4. On startup, the app self-checks Screen Recording permission and either proceeds silently or surfaces a remediation card with a "Grant access" path.
   5. A rolling log file appears under `~/Library/Application Support/SoundTemple/Logs/` with size cap and rotation, and no internet connection is required for the app to launch.
-**Plans**: TBD
+**Plans**: 4 plans
+- [ ] 00-01-PLAN.md — Xcode project skeleton + folder layout + SPM (swift-log) + entitlements + smoke test (KSK-08 prep)
+- [ ] 00-02-PLAN.md — Kiosk shell: NSWindow presentationOptions + IOPMAssertion + Screen Recording self-check + splash (KSK-03, KSK-04, KSK-06)
+- [ ] 00-03-PLAN.md — File logging + LaunchAgent plist + kiosk-defaults install scripts + install runbook (KSK-01, KSK-02, KSK-05, KSK-07)
+- [ ] 00-04-PLAN.md — Build/sign/notarize/package pipeline + on-Mac-mini acceptance verification (KSK-01, KSK-02, KSK-08 — checkpoint)
 **Hardware critical path**: Mac mini M-series + 27"+ touch monitor must be on hand by mid-phase for gesture validation. Apple Developer Program membership required for the notarized build that ships at phase end.
 
 ### Phase 1: Audio Output Path
@@ -150,7 +154,7 @@ Phases execute in numeric order along the critical path: 0 → 1 → 2 → 3 →
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 0. Project Skeleton & Kiosk Shell | 0/TBD | Not started | - |
+| 0. Project Skeleton & Kiosk Shell | 0/4 | Not started | - |
 | 1. Audio Output Path | 0/TBD | Not started | - |
 | 2. Capture Source | 0/TBD | Not started | - |
 | 3. Band Split & Per-Zone Channels | 0/TBD | Not started | - |
