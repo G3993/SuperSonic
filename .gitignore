@@ -1,0 +1,14 @@
+## macOS
+.DS_Store
+
+## Swift / Xcode build artifacts
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+Package.resolved
+*.xcuserstate
+
+## Logs
+*.log
