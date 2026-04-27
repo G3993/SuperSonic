@@ -2,100 +2,89 @@
 
 ## What This Is
 
-SoundTemple is a permanent five-channel haptic sound-bed installation being built for The School in Greenpoint, Brooklyn. Eight people lie around an octagonal bed with their feet pointed toward the center; bass-shaker transducers grouped into five body zones — head, heart, belly, root, and a shared central feet — let participants physically feel music in their body. The software takes any music in the world (system audio from Spotify / YouTube / Apple Music, or loaded files) and intelligently distributes it across the five zones so a group experiences a song as a shared somatic ritual rather than a passive listen.
+SoundTemple is a macOS app — a spatial audio controller for a custom 5-zone haptic speaker. The hardware is an octagonal wood sound bed at The School in Greenpoint, Brooklyn; eight people lie around it and feel music in their body via bass-shaker transducers grouped into five body zones (head, heart, belly, root, feet). The app is the brain that drives it: pick any source (Spotify, YouTube, local file), it intelligently distributes the audio across the 5 zones via frequency-band routing, and outputs 5 mono channels to whatever multi-output audio interface is plugged in.
+
+Think Sonos's controller app, or Dolby Atmos Renderer — but for a one-off custom speaker.
 
 ## Core Value
 
-A venue operator can pick *any song* and the room immediately feels right — the audio reaches the right body zones at the right intensity, every time, without manual mixing.
+A person sitting at a Mac can play *any audio* and have it instantly distributed across the 5 zones of the bed in a way that feels right in the body.
 
 ## Requirements
 
 ### Validated
 
-<!-- Shipped and confirmed valuable. -->
-
 (None yet — ship to validate)
 
-### Active
+### Active (v1 — software-only audio controller)
 
-<!-- Current scope. Building toward these. -->
+- [ ] Open as a normal macOS app (no kiosk, no LaunchAgent, no notarization for now)
+- [ ] Source: pick a local audio file OR system audio via ScreenCaptureKit
+- [ ] Output: pick any Core Audio device with ≥5 channels
+- [ ] Channel map: Head=1, Heart=2, Belly=3, Root=4, Feet=5 (editable)
+- [ ] 5-band crossover routing (sub→Feet, low→Root, low-mid→Belly, mid-high→Heart, high→Head)
+- [ ] Master fader + per-zone fader + per-zone mute + meters
+- [ ] Octagon visualizer pulses to per-zone spectral energy (port of HTML prototype design)
+- [ ] Save/recall named scenes (zone gains + crossover frequencies + trims)
+- [ ] Per-zone polarity flip + dB trim — for fixing wiring without re-cabling
+- [ ] Panic stop (single button, fade-to-silence over 1.5 s)
 
-- [ ] Capture system audio from any macOS source (Spotify, YouTube, Apple Music, browser, file)
-- [ ] Decompose the captured stream into 5 mono channels using frequency-band routing (sub→feet, low→root, low-mid→belly, mid-high→heart, high→head)
-- [ ] Output 5 mono channels to a pro audio interface (MOTU/RME/Focusrite class) driving five amplified transducer banks
-- [ ] Touch-first operator UI for venue staff at The School: pick song, set session parameters, hit play, ride levels live
-- [ ] Save and recall named sessions/presets (e.g., "Sensitive seniors evening", "High-intensity Friday")
-- [ ] Audience-type intensity profiles that scale per-zone gain (sensitive / standard / intense)
-- [ ] Master level + per-zone level + per-zone mute/solo
-- [ ] Visual companion on a separate display, OSC-driven, showing the live spectral distribution as ambient 3D scene
-- [ ] Calibration tooling — verify each transducer is wired to the right channel and gain is matched
-- [ ] Operate as a kiosk — boot to the operator UI, no system chrome, recoverable from power cycle
+### Out of Scope (v1 — moved to v2/v3 milestones)
 
-### Out of Scope
-
-<!-- Explicit boundaries. Includes reasoning to prevent re-adding. -->
-
-- iPad as the primary brain — iOS sandbox blocks Spotify/Apple Music capture; iPad can only serve as a UI head talking to a Mac
-- Browser as the production audio engine — `getDisplayMedia` audio is fragile, requires per-session re-share, and breaks across browsers; the current HTML prototype stays as a visual reference only
-- Real-time, full-quality stem separation in v1 — htdemucs-class models need ~2–6s lookahead; v1 uses frequency bands only, and stem separation is a v2 feature with rolling lookahead + crossfade
-- Streaming-service integrations (Spotify SDK, Apple Music API) — system audio capture is platform-agnostic and avoids per-service auth/contract risk
-- Cloud dependency at runtime — the venue installation must work without internet; any AI inference happens locally on the Mac
-- Multi-venue cloud sync, accounts, user-generated content — single-venue product for now
+| Feature | Why deferred | Future milestone |
+|---|---|---|
+| Kiosk shell, LaunchAgent, notarization | Not needed until venue install with operator staff | v2 (venue install) |
+| Audience profiles + contraindications card + safety governor | Wellness/spa features for paying guest sessions | v2 (venue install) |
+| Service mode + PIN | Operator-staff feature | v2 (venue install) |
+| iPad operator remote over OSC | The Mac IS the controller for v1 | v2 (venue install) |
+| OSC + 3D visual companion | Add when there's a second screen | v2 (venue install) |
+| AI stem separation (vocals→head, bass→feet) | Real-time stem sep is borderline; band split sounds great first | v3 (intelligence) |
+| Time-based scene automation (sweep audio along the body) | Compelling but post-MVP | v3 (intelligence) |
+| Streaming SDK integrations (Spotify SDK, Apple Music API) | System-audio capture is universal and avoids per-service contract risk | Anti-feature |
+| Per-zone EQ knobs | The band split IS the EQ; explicit EQ pushes operators toward engineer-mode | Anti-feature |
+| In-app music library | The source app (Spotify, etc.) is the library; we are a router | Anti-feature |
 
 ## Context
 
-**The space:** The School, Greenpoint, Brooklyn — a high-craft Brooklyn venue. The installation must match that design sensibility (quiet, considered, not gimmicky).
+**The hardware (already being built — NOT our scope):** Octagonal wood sound bed currently being assembled at The School. Eight-person capacity. Transducers in 5 zones — HEAD/HEART/BELLY/ROOT outer rings × 8 dots each (32 transducers) and FEET = 1 central transducer. Driven by 5 mono amps fed by a multi-out audio interface (MOTU UltraLite mk5 class).
 
-**The audience:** Up to eight people per session. Could be calm/sensitive (older adults, post-yoga) or high-energy (Friday-night jazz). Operator dials the experience for the room.
+**The space:** The School, Greenpoint, Brooklyn. High-craft Brooklyn loft.
 
-**The lineage:** Sound bath / vibroacoustic therapy / Subpac. Unlike a vibroacoustic chair, this is a *shared* experience — the central feet transducer literally connects everyone to one shared low-end pulse.
+**Reference products in the same lineage:**
+- **Sonos S2 controller app** — pick a source, control per-room volume; the "speaker is the speaker, the app is the brain" pattern.
+- **Dolby Atmos Renderer** — routes audio to fixed speaker positions in a calibrated room; the per-zone routing model.
+- **Apple Logic Pro Spatial Audio** — per-track positional mixing (relevant for v3 stem assignment).
+- **Reaper / Ableton multi-out** — generic multi-channel audio router; the DAW-grade reliability bar.
+- **Dirac Live** — calibration software for installed speaker systems (relevant for v1 trim+polarity).
 
-**Prior art the user has built:** A 5-track Ableton session with manually-prepared multi-track stems per song. SoundTemple replaces that workflow with real-time decomposition of any song.
+**Prior art (user):** A 5-track Ableton session with manually-prepared multi-stem songs. SoundTemple replaces that workflow with real-time 5-channel decomposition of any source.
 
-**Existing artifact:** Working HTML/Web Audio prototype at `prototype-v1.html` (copied from `~/Desktop/sound-bed-controller-v1.html`). Octagon UI, per-zone synthesis, master analyser visualizer that pulses each ring by spectral band, MIDI output, grayscale Apple-aesthetic, click-to-fire layers, hover tooltips, mute/solo. Used as visual reference and design contract for the native build.
-
-**Platform research (already done — agent dispatched 2026-04-25):**
-- v1 (3-month): macOS native — Swift + AVAudioEngine + ScreenCaptureKit (system audio capture, macOS 13+) + Core Audio multi-channel routing on a Mac mini, touch monitor for the operator.
-- v2 (production hardening): Hybrid — JUCE/C++ audio core + iPad operator UI over OSC + separate display running Three.js or Unreal for visuals.
-- Stem separation: not real-time-safe; v2 feature with opportunistic background pass.
+**Existing artifact:** Working HTML/Web Audio prototype at `prototype-v1.html` — octagon UI, per-zone synthesis, master analyser visualizer, MIDI output, grayscale Apple-aesthetic. **v1 ports this design language to a real native Swift app driving real audio.** The prototype IS the v1 visual contract.
 
 ## Constraints
 
-- **Platform:** macOS (Mac mini M-series) — required for ScreenCaptureKit system audio capture, mature Core Audio multi-out, and CoreML/MPS for any local AI work.
-- **Hardware:** Pro audio interface with ≥5 mono outputs (MOTU UltraLite mk5, RME Babyface Pro, or Focusrite Scarlett 18i20). Five mono amplifiers driving bass-shaker transducers (Dayton Audio BST-1 / Earthquake / Clark Synthesis class). Touch monitor (27"+) for operator UI. Optional second display for visuals.
-- **Reliability:** Must run unattended for hours during sessions. Boot-to-app, recoverable from power cycle. No crashes during a session.
-- **Operability:** Must be usable by venue staff with under 15 minutes of training.
-- **Aesthetic:** Apple HIG + Dieter Rams' 10 principles of good design. Quiet, honest, long-lasting, "as little design as possible." This is a sellable Apple-grade installation, not a maker prototype.
-- **Privacy:** No telemetry, no cloud during a session, no user data leaves the box.
-- **Hidden hardware:** Only the bed and the screen(s) are visible. Audio interface, amps, Mac mini live in concealed rack.
+- **Platform:** macOS 14.4+ on Apple silicon. System audio capture requires ScreenCaptureKit (macOS 13+).
+- **Hardware:** Multi-out audio interface (anything Core Audio sees) — pick from operator UI, never hardcoded.
+- **Aesthetic:** Apple HIG + Dieter Rams' 10 principles. The HTML prototype's grayscale-monochrome design language is the v1 contract.
+- **Privacy:** No telemetry, no cloud, no user data leaves the box.
 
 ## Key Decisions
 
 | Decision | Rationale | Outcome |
-|----------|-----------|---------|
-| macOS native (Swift + ScreenCaptureKit + Core Audio) for v1 | Only platform that solves system audio capture cleanly without kernel extensions or per-session sharing | — Pending |
-| Frequency-band routing for v1, stem separation deferred to v2 | Real-time stem separation has 2-6s latency; bands ship in weeks and sound great for haptics | — Pending |
-| Touch monitor on Mac mini for v1 operator UI; iPad-as-remote in v2 | iPad can't capture system audio; pure macOS in v1 keeps the stack tight | — Pending |
-| HTML prototype kept as visual reference, NOT shipped as production | `getDisplayMedia` is too fragile; web is for design exploration only | — Pending |
-| Design language: Apple HIG + Dieter Rams 10 principles | Permanent installation in a high-craft Brooklyn venue; the object must feel inevitable | — Pending |
-| Single-venue product (The School) for v1; no multi-tenant / cloud | Reduces scope dramatically; venue-installed kiosk is the right shape | — Pending |
+|---|---|---|
+| macOS-native Swift, not Web/Electron | Need real Core Audio multi-out + ScreenCaptureKit; web is fragile for production audio routing | — Pending |
+| Frequency-band routing for v1; AI stem separation v3 | Real-time stem sep needs 2–6 s lookahead; band split is zero-latency and sounds great for haptics | — Pending |
+| Normal macOS app, NOT kiosk for v1 | Premature kiosk hardening blocks "play music today"; venue-install hardening is v2 | — Pending |
+| Prototype's grayscale Apple-style design IS the v1 UI contract | Already iterated; already feels right; the SwiftUI port is implementation, not redesign | — Pending |
+| Re-scoped: 51 reqs → 15 reqs; 9 phases → 3 phases | Earlier scope conflated "speaker controller app" with "venue-installation product"; the speaker exists, the app drives it | ✓ Done |
 
 ## Evolution
 
 This document evolves at phase transitions and milestone boundaries.
 
-**After each phase transition** (via `/gsd-transition`):
-1. Requirements invalidated? → Move to Out of Scope with reason
-2. Requirements validated? → Move to Validated with phase reference
-3. New requirements emerged? → Add to Active
-4. Decisions to log? → Add to Key Decisions
-5. "What This Is" still accurate? → Update if drifted
-
-**After each milestone** (via `/gsd-complete-milestone`):
-1. Full review of all sections
-2. Core Value check — still the right priority?
-3. Audit Out of Scope — reasons still valid?
-4. Update Context with current state
+**v1 (current milestone):** software-only audio controller — Phases 1–3.
+**v2 (next milestone):** venue install — kiosk shell, audience profiles, service mode, OSC visualizer, iPad remote.
+**v3 (future):** intelligence — AI stem separation, scene automation, multi-bed.
 
 ---
-*Last updated: 2026-04-27 after initialization*
+*Last updated: 2026-04-27 after re-scoping from venue-installation product to spatial audio controller app*

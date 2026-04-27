@@ -3,19 +3,18 @@
 
 **SoundTemple**
 
-SoundTemple is a permanent five-channel haptic sound-bed installation being built for The School in Greenpoint, Brooklyn. Eight people lie around an octagonal bed with their feet pointed toward the center; bass-shaker transducers grouped into five body zones — head, heart, belly, root, and a shared central feet — let participants physically feel music in their body. The software takes any music in the world (system audio from Spotify / YouTube / Apple Music, or loaded files) and intelligently distributes it across the five zones so a group experiences a song as a shared somatic ritual rather than a passive listen.
+SoundTemple is a macOS app — a spatial audio controller for a custom 5-zone haptic speaker. The hardware is an octagonal wood sound bed at The School in Greenpoint, Brooklyn; eight people lie around it and feel music in their body via bass-shaker transducers grouped into five body zones (head, heart, belly, root, feet). The app is the brain that drives it: pick any source (Spotify, YouTube, local file), it intelligently distributes the audio across the 5 zones via frequency-band routing, and outputs 5 mono channels to whatever multi-output audio interface is plugged in.
 
-**Core Value:** A venue operator can pick *any song* and the room immediately feels right — the audio reaches the right body zones at the right intensity, every time, without manual mixing.
+Think Sonos's controller app, or Dolby Atmos Renderer — but for a one-off custom speaker.
+
+**Core Value:** A person sitting at a Mac can play *any audio* and have it instantly distributed across the 5 zones of the bed in a way that feels right in the body.
 
 ### Constraints
 
-- **Platform:** macOS (Mac mini M-series) — required for ScreenCaptureKit system audio capture, mature Core Audio multi-out, and CoreML/MPS for any local AI work.
-- **Hardware:** Pro audio interface with ≥5 mono outputs (MOTU UltraLite mk5, RME Babyface Pro, or Focusrite Scarlett 18i20). Five mono amplifiers driving bass-shaker transducers (Dayton Audio BST-1 / Earthquake / Clark Synthesis class). Touch monitor (27"+) for operator UI. Optional second display for visuals.
-- **Reliability:** Must run unattended for hours during sessions. Boot-to-app, recoverable from power cycle. No crashes during a session.
-- **Operability:** Must be usable by venue staff with under 15 minutes of training.
-- **Aesthetic:** Apple HIG + Dieter Rams' 10 principles of good design. Quiet, honest, long-lasting, "as little design as possible." This is a sellable Apple-grade installation, not a maker prototype.
-- **Privacy:** No telemetry, no cloud during a session, no user data leaves the box.
-- **Hidden hardware:** Only the bed and the screen(s) are visible. Audio interface, amps, Mac mini live in concealed rack.
+- **Platform:** macOS 14.4+ on Apple silicon. System audio capture requires ScreenCaptureKit (macOS 13+).
+- **Hardware:** Multi-out audio interface (anything Core Audio sees) — pick from operator UI, never hardcoded.
+- **Aesthetic:** Apple HIG + Dieter Rams' 10 principles. The HTML prototype's grayscale-monochrome design language is the v1 contract.
+- **Privacy:** No telemetry, no cloud, no user data leaves the box.
 <!-- GSD:project-end -->
 
 <!-- GSD:stack-start source:research/STACK.md -->

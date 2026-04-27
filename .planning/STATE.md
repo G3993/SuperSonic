@@ -2,17 +2,17 @@
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-04-27)
+See: .planning/PROJECT.md (updated 2026-04-27, re-scoped)
 
-**Core value:** A venue operator can pick *any song* and the room immediately feels right — the audio reaches the right body zones at the right intensity, every time, without manual mixing.
-**Current focus:** Phase 0 — Project Skeleton & Kiosk Shell
+**Core value:** A person sitting at a Mac can play any audio and have it instantly distributed across the 5 zones of the bed in a way that feels right in the body.
+**Current focus:** Phase 1 — Audio Engine
 
 ## Current Position
 
-Phase: 0 of 8 (Project Skeleton & Kiosk Shell)
+Phase: 1 of 3 (Audio Engine)
 Plan: — (no plans created yet)
 Status: Ready to plan
-Last activity: 2026-04-27 — Roadmap created (9 phases, 51 requirement IDs mapped)
+Last activity: 2026-04-27 — Re-scoped from venue-installation product (9 phases) to spatial audio controller app (3 phases)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -29,39 +29,32 @@ Progress: [░░░░░░░░░░] 0%
 |-------|-------|-------|----------|
 | - | - | - | - |
 
-**Recent Trend:**
-- Last 5 plans: —
-- Trend: — (no execution history yet)
-
-*Updated after each plan completion*
-
 ## Accumulated Context
 
 ### Decisions
 
-Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting current work:
+Decisions are logged in PROJECT.md Key Decisions table. Recent decisions affecting current work:
 
-- macOS native (Swift + ScreenCaptureKit + Core Audio) for v1 — locked
-- Frequency-band routing for v1, stem separation deferred to v2 — locked
-- Touch monitor on Mac mini for v1 operator UI; iPad-as-remote in v2 — locked
-- Single-venue product (The School) for v1; no multi-tenant / cloud — locked
-- Design language: Apple HIG + Dieter Rams 10 principles — locked
+- macOS native Swift (AVAudioEngine + ScreenCaptureKit + Core Audio HAL channelMap) — locked
+- Frequency-band routing for v1; AI stem separation v3 — locked
+- Normal macOS app for v1; venue kiosk hardening v2 — locked
+- HTML prototype's grayscale Apple-style design IS the v1 UI contract — locked
+- 51 reqs / 9 phases collapsed to 15 reqs / 3 phases on 2026-04-27 — locked
 
 ### Pending Todos
 
-None yet.
+None.
 
 ### Blockers/Concerns
 
-- **Hardware procurement is critical-path** — Mac mini M-series, MOTU UltraLite mk5, 27"+ touch monitor, one transducer + amp, and Apple Developer Program membership must be ordered before Phase 0 execution begins. Mac mini + touch monitor needed by mid-Phase 0.
-- **Transducer model not yet selected** (Dayton BST-1 vs. Earthquake Q10B vs. Clark Synthesis class) — blocks final tuning of Phase 5 limiter ceilings; defer the choice until late Phase 4 or early Phase 5.
-- **Venue electrical environment unknown** — single AC circuit availability, ground reference, HVAC noise floor at the bed location are pending the venue build; document install-runbook requirements early so the venue build accommodates them (Phase 8 concern).
-- **macOS revision pin** — recommend 15.1+; specific patch number to freeze should be re-verified against Apple release notes the week of provisioning.
-- **Phases 5, 7, 8 flagged for `/gsd-research-phase` at start** — see ROADMAP.md research flags.
+None blocking. The hardware (audio interface, amps, bed) exists or is being built independently — software development proceeds without waiting on it. Phase 1 success criteria are testable on any Mac with any multi-out interface (or even an Aggregate Device on built-in audio for software-only validation).
+
+### Archived
+
+- `.planning/_archived/v0-venue-kiosk-scope/` — 4 plans for the original venue-kiosk Phase 0 (Xcode skeleton, kiosk shell, LaunchAgent, sign/notarize). Preserved for v2 (venue install milestone) when those concerns become relevant again.
 
 ## Session Continuity
 
-Last session: 2026-04-27 — Roadmap created
-Stopped at: ROADMAP.md and STATE.md written; REQUIREMENTS.md traceability updated
+Last session: 2026-04-27 — Re-scoped to lean v1 (spatial audio controller, not venue install)
+Stopped at: Three core docs (PROJECT, REQUIREMENTS, ROADMAP) rewritten; ready to plan Phase 1
 Resume file: None

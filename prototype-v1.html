@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sound Bed Controller — v1</title>
+<style>
+  :root {
+    /* Apple HIG dark surfaces */
+    --bg:        #000000;
+    --surface-1: rgba(28, 28, 30, 0.72);     /* translucent panel */
+    --surface-2: rgba(44, 44, 46, 0.72);
+    --surface-3: rgba(58, 58, 60, 0.65);
+    --hairline:  rgba(255, 255, 255, 0.08);
+    --hairline-strong: rgba(255, 255, 255, 0.14);
+
+    --label:        rgba(255, 255, 255, 0.95);
+    --label-2:      rgba(235, 235, 245, 0.60);
+    --label-3:      rgba(235, 235, 245, 0.30);
+    --label-4:      rgba(235, 235, 245, 0.18);
+
+    --accent: #ffffff;
+
+    /* ring shades — grayscale, body-down gradient */
+    --c-head:  #f0f0f0;
+    --c-heart: #b8b8b8;
+    --c-belly: #7a7a7a;
+    --c-butt:  #3a3a3a;
+    --c-feet:  #0d0d0d;
+
+    --transducer-active: #ffffff;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+
+    --ease: cubic-bezier(0.32, 0.72, 0, 1); /* Apple's spring-y ease */
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--label);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+    font-size: 13px; letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; padding: 0; }
+  ::selection { background: rgba(255,255,255,0.2); }
+
+  /* ambient backdrop wash — gives the translucent surfaces something to blur */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1;
+    background:
+      radial-gradient(ellipse 80% 60% at 30% 20%, rgba(120,120,140,0.10), transparent 60%),
+      radial-gradient(ellipse 60% 80% at 80% 90%, rgba(80,80,100,0.10), transparent 60%),
+      #000;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 16px;
+    padding: 0 20px;
+    height: 52px;
+    background: rgba(20, 20, 22, 0.72);
+    backdrop-filter: saturate(180%) blur(28px);
+    -webkit-backdrop-filter: saturate(180%) blur(28px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .brand {
+    font-weight: 600; letter-spacing: -0.01em;
+    font-size: 14px; color: var(--label);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .brand .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px rgba(255,255,255,0.6);
+  }
+  .brand small { color: var(--label-2); font-weight: 400; margin-left: 4px; }
+
+  .midi-status {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    font-size: 12px; color: var(--label-2);
+    transition: color 200ms var(--ease);
+  }
+  .midi-status .pulse {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: rgba(255,255,255,0.3);
+    transition: background 200ms var(--ease), box-shadow 200ms var(--ease);
+  }
+  .midi-status.connected { color: var(--label); }
+  .midi-status.connected .pulse {
+    background: #34c759; /* Apple system green */
+    box-shadow: 0 0 8px #34c759;
+  }
+  .midi-device-select {
+    background: var(--surface-2); color: var(--label);
+    border: none; border-radius: var(--radius-pill);
+    padding: 7px 12px; font: inherit; font-size: 12px;
+    appearance: none; -webkit-appearance: none;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    cursor: pointer;
+    transition: background 160ms var(--ease);
+  }
+  .midi-device-select:hover { background: var(--surface-3); }
+
+  #audio-toggle {
+    background: rgba(255,255,255,0.06);
+    color: var(--label);
+    border-radius: var(--radius-pill);
+    padding: 7px 14px; font-size: 12px; font-weight: 500;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transition: background 160ms var(--ease), color 160ms var(--ease);
+  }
+  #audio-toggle:hover { background: rgba(255,255,255,0.10); }
+
+  .spacer { flex: 1; }
+
+  .master {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .master label {
+    font-size: 12px; color: var(--label-2);
+  }
+  .master input[type=range] {
+    width: 140px; accent-color: var(--accent);
+  }
+  .master .value {
+    min-width: 28px; text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    color: var(--label-2); font-size: 12px;
+  }
+
+  /* ---------- main layout ---------- */
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 540px;
+    height: calc(100vh - 52px);
+  }
+  .stage {
+    display: flex; align-items: center; justify-content: center;
+    padding: 48px;
+    position: relative;
+  }
+  .stage svg { width: 100%; max-width: 760px; max-height: 100%; height: auto; }
+
+  .legend {
+    position: absolute; bottom: 24px; left: 24px;
+    display: flex; flex-direction: column; gap: 8px;
+    font-size: 12px; color: var(--label-3);
+  }
+  .legend-row { display: flex; align-items: center; gap: 10px; }
+  .legend-row .swatch {
+    width: 10px; height: 10px; border-radius: 50%;
+    box-shadow: 0 0 0 0.5px rgba(255,255,255,0.15);
+  }
+
+  /* ---------- channel strip rail ---------- */
+  .rail {
+    background: rgba(20, 20, 22, 0.55);
+    backdrop-filter: saturate(180%) blur(40px);
+    -webkit-backdrop-filter: saturate(180%) blur(40px);
+    border-left: 1px solid var(--hairline);
+    display: flex; flex-direction: column;
+  }
+  .rail-header {
+    padding: 16px 24px 12px;
+    display: flex; align-items: baseline; justify-content: space-between;
+    font-size: 13px; color: var(--label);
+    font-weight: 600;
+  }
+  .rail-header span:last-child { color: var(--label-3); font-weight: 400; font-size: 12px; }
+
+  .strips {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0;
+    padding: 8px 12px 16px;
+  }
+  .strip {
+    display: flex; flex-direction: column;
+    padding: 16px 10px;
+    gap: 14px;
+    position: relative;
+    border-radius: var(--radius-md);
+    transition: background 200ms var(--ease);
+  }
+  .strip + .strip::before {
+    content: ""; position: absolute; left: 0; top: 16px; bottom: 16px;
+    width: 1px; background: var(--hairline);
+  }
+  .strip.solo-dim { opacity: 0.32; }
+  .strip .name {
+    font-weight: 600; font-size: 13px;
+    text-align: center; color: var(--label);
+  }
+  .strip .ring-color {
+    height: 3px; border-radius: 999px; opacity: 0.85;
+  }
+  .strip .ch-num {
+    text-align: center; font-size: 11px;
+    color: var(--label-3);
+    font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
+  }
+
+  .meter-row {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 6px 1fr;
+    gap: 12px;
+    align-items: stretch;
+    min-height: 220px;
+  }
+  .meter {
+    background: rgba(255,255,255,0.06);
+    border-radius: var(--radius-pill);
+    position: relative;
+    overflow: hidden;
+  }
+  .meter .fill {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(to top,
+      rgba(255,255,255,0.55) 0%,
+      rgba(255,255,255,0.85) 70%,
+      rgba(255,255,255,1) 100%);
+    height: 0%;
+    transition: height 60ms linear;
+  }
+  .fader-wrap {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .fader {
+    -webkit-appearance: slider-vertical;
+    writing-mode: bt-lr;
+    width: 24px; height: 100%;
+    accent-color: var(--accent);
+  }
+
+  .strip-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .btn {
+    background: rgba(255,255,255,0.06);
+    color: var(--label-2);
+    border-radius: var(--radius-pill);
+    padding: 7px 0;
+    font-size: 11px; font-weight: 500;
+    text-align: center;
+    transition: background 160ms var(--ease), color 160ms var(--ease);
+  }
+  .btn:hover { background: rgba(255,255,255,0.10); color: var(--label); }
+  .btn.active.mute { background: rgba(255,69,58,0.85); color: white; }   /* Apple system red */
+  .btn.active.solo { background: rgba(255,214,10,0.92); color: #000; }   /* Apple system yellow */
+
+  .pad {
+    background: rgba(255,255,255,0.06);
+    border-radius: var(--radius-md);
+    padding: 13px 0;
+    text-align: center;
+    font-size: 12px; font-weight: 500;
+    color: var(--label-2);
+    transition: background 120ms var(--ease), color 120ms var(--ease), transform 120ms var(--ease);
+    user-select: none;
+  }
+  .pad:hover { background: rgba(255,255,255,0.10); color: var(--label); }
+  .pad:active, .pad.hot {
+    background: rgba(255,255,255,0.85);
+    color: #000;
+    transform: scale(0.98);
+  }
+
+  .cc-row {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--label-3);
+    font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
+  }
+  .cc-row .cc { color: var(--label); }
+
+  /* ---------- transducer styles in svg ---------- */
+  .transducer {
+    --pulse: 0;
+    transition: stroke 80ms, stroke-width 80ms;
+    cursor: pointer;
+    transform-origin: center;
+    transform-box: fill-box;
+    transform: scale(calc(1 + var(--pulse) * 0.7));
+    filter: drop-shadow(0 0 calc(var(--pulse) * 8px) currentColor);
+  }
+  .transducer:hover {
+    stroke: #ffffffaa; stroke-width: 2;
+  }
+  .transducer.firing {
+    fill: var(--transducer-active) !important;
+    stroke: var(--transducer-active);
+    stroke-width: 3;
+  }
+
+  .ring-band {
+    --pulse: 0;
+    transition: opacity 120ms;
+    cursor: pointer;
+    filter:
+      brightness(calc(1 + var(--pulse) * 0.55))
+      drop-shadow(0 0 calc(var(--pulse) * 28px) currentColor);
+  }
+  .ring-band[data-ring="feet-bg"] { cursor: pointer; }
+  .ring-band:hover {
+    filter:
+      brightness(calc(1.1 + var(--pulse) * 0.55))
+      drop-shadow(0 0 calc(10px + var(--pulse) * 28px) currentColor);
+  }
+  .ring-band.selected {
+    filter:
+      brightness(calc(1.18 + var(--pulse) * 0.55))
+      drop-shadow(0 0 calc(16px + var(--pulse) * 28px) currentColor);
+  }
+  .ring-band.muted { opacity: 0.18; }
+
+  .ring-label {
+    fill: white; font-weight: 700; font-size: 14px;
+    letter-spacing: 0.12em;
+    pointer-events: none;
+    text-transform: uppercase;
+  }
+  .ring-label.dark { fill: #1a1a1d; }
+
+  /* selection state on strip — quiet ring color tab on top */
+  .strip.selected {
+    background: rgba(255,255,255,0.04);
+  }
+  .strip.selected .ring-color { opacity: 1; height: 4px; }
+
+  /* tooltip — Apple "menu" surface, vibrancy + soft shadow */
+  .layer-tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(28, 28, 30, 0.78);
+    backdrop-filter: saturate(180%) blur(40px);
+    -webkit-backdrop-filter: saturate(180%) blur(40px);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    font-size: 12px;
+    color: var(--label);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.04) inset,
+      0 12px 32px rgba(0,0,0,0.45),
+      0 2px 6px rgba(0,0,0,0.35);
+    transform: translate(14px, 14px);
+    opacity: 0;
+    transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+    z-index: 10;
+    min-width: 200px;
+  }
+  .layer-tooltip.visible {
+    opacity: 1;
+    transform: translate(14px, 10px);
+  }
+  .layer-tooltip .t-title {
+    font-weight: 600; font-size: 13px;
+    color: var(--label);
+    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+  }
+  .layer-tooltip .t-row {
+    display: flex; justify-content: space-between; gap: 24px;
+    color: var(--label-2);
+    font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
+    line-height: 1.7;
+  }
+  .layer-tooltip .t-row span.v { color: var(--label); font-weight: 500; }
+  .layer-tooltip .t-hint {
+    margin-top: 10px; padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+    font-size: 11px; color: var(--label-3);
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="dot"></span>Sound Bed<small>Controller</small></div>
+  <div class="midi-status" id="midi-status">
+    <span class="pulse"></span><span id="midi-status-text">MIDI</span>
+  </div>
+  <select class="midi-device-select" id="midi-out-select">
+    <option value="">Select output…</option>
+  </select>
+
+  <button id="audio-toggle">Enable audio</button>
+
+  <div class="spacer"></div>
+
+  <div class="master">
+    <label>Master</label>
+    <input type="range" id="master-vol" min="0" max="127" value="100" />
+    <div class="value" id="master-val">100</div>
+  </div>
+</div>
+
+<div id="layer-tooltip" class="layer-tooltip"></div>
+
+<div class="main">
+
+  <!-- ============== LEFT: octagon stage ============== -->
+  <div class="stage">
+    <svg viewBox="-360 -360 720 720" id="octagon"></svg>
+    <div class="legend">
+      <div class="legend-row"><div class="swatch" style="background:var(--c-head)"></div>Head &middot; Channel 1 &middot; 8 transducers</div>
+      <div class="legend-row"><div class="swatch" style="background:var(--c-heart)"></div>Heart &middot; Channel 2 &middot; 8 transducers</div>
+      <div class="legend-row"><div class="swatch" style="background:var(--c-belly)"></div>Belly &middot; Channel 3 &middot; 8 transducers</div>
+      <div class="legend-row"><div class="swatch" style="background:var(--c-butt)"></div>Butt &middot; Channel 4 &middot; 8 transducers</div>
+      <div class="legend-row"><div class="swatch" style="background:var(--c-feet); box-shadow:0 0 0 0.5px rgba(255,255,255,0.25)"></div>Feet &middot; Channel 5 &middot; 1 transducer</div>
+    </div>
+  </div>
+
+  <!-- ============== RIGHT: channel strips ============== -->
+  <div class="rail">
+    <div class="rail-header">
+      <span>Channels</span>
+      <span id="output-mode">5 mono outputs</span>
+    </div>
+    <div class="strips" id="strips"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   Sound Bed Controller — v1
+   5 mono channels, octagon layout, Web MIDI ready
+   ============================================================ */
+
+// Each ring carries its own resonant frequency + noise color + decay envelope.
+// Frequencies descend body-down: head bright/airy, feet sub-bass.
+const RINGS = [
+  { id: 'head',  name: 'Head',  color: '#f0f0f0', midiCh: 1, cc: 20, note: 72, transducers: 8,
+    freq: 880,  tone: 'sine',     noiseMix: 0.25, noiseLP: 6000, decay: 0.55, attack: 0.005 },
+  { id: 'heart', name: 'Heart', color: '#b8b8b8', midiCh: 2, cc: 21, note: 60, transducers: 8,
+    freq: 330,  tone: 'triangle', noiseMix: 0.30, noiseLP: 3200, decay: 1.20, attack: 0.010 },
+  { id: 'belly', name: 'Belly', color: '#7a7a7a', midiCh: 3, cc: 22, note: 48, transducers: 8,
+    freq: 174,  tone: 'sine',     noiseMix: 0.45, noiseLP: 1600, decay: 1.60, attack: 0.015 },
+  { id: 'butt',  name: 'Butt',  color: '#3a3a3a', midiCh: 4, cc: 23, note: 36, transducers: 8,
+    freq: 87,   tone: 'sawtooth', noiseMix: 0.55, noiseLP: 700,  decay: 1.90, attack: 0.020 },
+  { id: 'feet',  name: 'Feet',  color: '#0d0d0d', midiCh: 5, cc: 24, note: 24, transducers: 1,
+    freq: 41,   tone: 'sine',     noiseMix: 0.70, noiseLP: 280,  decay: 2.60, attack: 0.030 },
+];
+
+const state = {
+  midiOut: null,
+  master: 100,
+  channels: Object.fromEntries(RINGS.map(r => [r.id, {
+    vol: 100, mute: false, solo: false
+  }])),
+};
+
+/* ---------------- octagon geometry ---------------- */
+// 4 outer ring bands + black inner band + center white + center transducer
+// outer-most octagon radius = 340
+// each ring has thickness ~38 (3 rings) then black inner band ~58, then white center
+const OCT_VERTICES = 8;
+const ANG_OFFSET = -Math.PI / 2 - Math.PI / OCT_VERTICES; // flat-top octagon
+
+function octagonPath(radius) {
+  const pts = [];
+  for (let i = 0; i < OCT_VERTICES; i++) {
+    const a = ANG_OFFSET + (i * 2 * Math.PI) / OCT_VERTICES;
+    pts.push([Math.cos(a) * radius, Math.sin(a) * radius]);
+  }
+  return 'M' + pts.map(p => p.join(',')).join(' L') + ' Z';
+}
+
+function ringBandPath(rOuter, rInner) {
+  return octagonPath(rOuter) + ' ' + octagonPath(rInner);
+}
+
+const RADII = {
+  head:  { outer: 340, inner: 290 },
+  heart: { outer: 290, inner: 240 },
+  belly: { outer: 240, inner: 190 },
+  butt:  { outer: 190, inner: 110 },  // black band, thicker
+  feetBg:{ outer: 110, inner: 0   },  // white center
+};
+
+/* Place 8 transducers per ring at the visual center of each octagon edge.
+ * For an octagon with circumradius R, edge midpoints sit at the apothem
+ * distance R * cos(π/8). To center a dot between two concentric octagons
+ * (outer & inner), use the apothem midpoint along the edge direction.
+ */
+const APOTHEM = Math.cos(Math.PI / OCT_VERTICES); // ~0.9239
+function transducerPositionsForRing(rOuter, rInner) {
+  const rMid = ((rOuter + rInner) / 2) * APOTHEM;
+  const positions = [];
+  for (let i = 0; i < OCT_VERTICES; i++) {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / OCT_VERTICES;
+    positions.push({ x: Math.cos(a) * rMid, y: Math.sin(a) * rMid, idx: i });
+  }
+  return positions;
+}
+
+/* ---------------- render octagon ---------------- */
+function renderOctagon() {
+  const svg = document.getElementById('octagon');
+  let inner = '';
+
+  // ring bands (outer to inner) — all violet, light → dark
+  inner += `<path d="${ringBandPath(RADII.head.outer, RADII.head.inner)}" fill="${RINGS[0].color}" fill-rule="evenodd" class="ring-band" data-ring="head" style="color:${RINGS[0].color}"/>`;
+  inner += `<path d="${ringBandPath(RADII.heart.outer, RADII.heart.inner)}" fill="${RINGS[1].color}" fill-rule="evenodd" class="ring-band" data-ring="heart" style="color:${RINGS[1].color}"/>`;
+  inner += `<path d="${ringBandPath(RADII.belly.outer, RADII.belly.inner)}" fill="${RINGS[2].color}" fill-rule="evenodd" class="ring-band" data-ring="belly" style="color:${RINGS[2].color}"/>`;
+  inner += `<path d="${ringBandPath(RADII.butt.outer, RADII.butt.inner)}" fill="${RINGS[3].color}" fill-rule="evenodd" class="ring-band" data-ring="butt" style="color:${RINGS[3].color}"/>`;
+  // FEET center — deepest shade
+  inner += `<path d="${octagonPath(RADII.feetBg.outer)}" fill="${RINGS[4].color}" class="ring-band" data-ring="feet-bg" style="color:${RINGS[4].color}"/>`;
+
+  // transducer dots — high-contrast grayscale against each band
+  const ringMap = [
+    { ring: 'head',  r: RADII.head,  fillDot: '#1a1a1a' },  // black on white
+    { ring: 'heart', r: RADII.heart, fillDot: '#0d0d0d' },
+    { ring: 'belly', r: RADII.belly, fillDot: '#f0f0f0' },  // white on mid-gray
+    { ring: 'butt',  r: RADII.butt,  fillDot: '#f0f0f0' },  // white on dark
+  ];
+  for (const m of ringMap) {
+    const pts = transducerPositionsForRing(m.r.outer, m.r.inner);
+    pts.forEach(p => {
+      inner += `<circle class="transducer" data-ring="${m.ring}" data-idx="${p.idx}"
+                 cx="${p.x}" cy="${p.y}" r="11" fill="${m.fillDot}" stroke="#00000040" stroke-width="1"/>`;
+    });
+  }
+  // single FEET transducer at center — pure white focal point on near-black
+  inner += `<circle class="transducer" data-ring="feet" data-idx="0"
+             cx="0" cy="0" r="22" fill="#ffffff" stroke="#ffffff60" stroke-width="2"/>`;
+
+  svg.innerHTML = inner;
+
+  // ===== per-transducer interaction (fire only that dot) =====
+  svg.querySelectorAll('.transducer').forEach(el => {
+    el.addEventListener('mousedown', e => {
+      e.stopPropagation();
+      const ring = el.dataset.ring;
+      const idx = parseInt(el.dataset.idx, 10);
+      triggerTransducer(ring, idx);
+    });
+    el.addEventListener('mouseenter', e => showTooltip(e, el.dataset.ring, parseInt(el.dataset.idx, 10)));
+    el.addEventListener('mousemove',  e => moveTooltip(e));
+    el.addEventListener('mouseleave', () => hideTooltip());
+  });
+
+  // ===== ring-band interaction =====
+  // click → trigger whole ring + select strip
+  // dblclick → toggle mute
+  // wheel → adjust volume
+  // hover → tooltip + select highlight
+  svg.querySelectorAll('.ring-band').forEach(band => {
+    const ringId = band.dataset.ring === 'feet-bg' ? 'feet' : band.dataset.ring;
+    if (!RINGS.find(r => r.id === ringId)) return;
+
+    band.addEventListener('mousedown', e => {
+      e.stopPropagation();
+      selectRing(ringId);
+      triggerRing(ringId);
+    });
+    band.addEventListener('dblclick', e => {
+      e.stopPropagation();
+      toggleMute(ringId);
+    });
+    band.addEventListener('wheel', e => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 4 : -4;
+      adjustVolume(ringId, delta);
+    }, { passive: false });
+    band.addEventListener('mouseenter', e => {
+      band.classList.add('selected');
+      showTooltip(e, ringId);
+    });
+    band.addEventListener('mousemove', e => moveTooltip(e));
+    band.addEventListener('mouseleave', () => {
+      band.classList.remove('selected');
+      hideTooltip();
+    });
+  });
+}
+
+function selectRing(ringId) {
+  document.querySelectorAll('.strip').forEach(s => s.classList.toggle('selected', s.dataset.ring === ringId));
+}
+function toggleMute(ringId) {
+  const ch = state.channels[ringId];
+  ch.mute = !ch.mute;
+  const btn = document.querySelector(`.btn.mute[data-ring="${ringId}"]`);
+  if (btn) btn.classList.toggle('active', ch.mute);
+  applyMuteSolo();
+}
+function adjustVolume(ringId, delta) {
+  const ch = state.channels[ringId];
+  ch.vol = Math.max(0, Math.min(127, ch.vol + delta));
+  const f = document.querySelector(`.fader[data-ring="${ringId}"]`);
+  if (f) f.value = ch.vol;
+  const v = document.getElementById('vol-' + ringId);
+  if (v) v.textContent = ch.vol;
+  sendCC(ringId, ch.vol);
+}
+
+/* ---------------- channel strips ---------------- */
+function renderStrips() {
+  const root = document.getElementById('strips');
+  root.innerHTML = '';
+  RINGS.forEach(r => {
+    const ch = state.channels[r.id];
+    const el = document.createElement('div');
+    el.className = 'strip';
+    el.dataset.ring = r.id;
+    el.style.setProperty('--ring', r.color);
+    el.innerHTML = `
+      <div class="ring-color" style="background:${r.color}"></div>
+      <div class="name">${r.name}</div>
+      <div class="ch-num">Ch ${r.midiCh} &middot; ${r.freq} Hz</div>
+
+      <div class="meter-row">
+        <div class="meter"><div class="fill" id="meter-${r.id}"></div></div>
+        <div class="fader-wrap">
+          <input type="range" class="fader" min="0" max="127" value="${ch.vol}"
+                 orient="vertical" data-ring="${r.id}" />
+        </div>
+      </div>
+
+      <div class="cc-row">
+        <span>Volume</span>
+        <span class="cc" id="vol-${r.id}">${ch.vol}</span>
+      </div>
+      <div class="cc-row">
+        <span>Noise</span>
+        <span class="cc">${Math.round(r.noiseMix * 100)}%</span>
+      </div>
+      <div class="cc-row">
+        <span>Decay</span>
+        <span class="cc">${r.decay.toFixed(2)}s</span>
+      </div>
+
+      <div class="strip-controls">
+        <button class="btn mute" data-act="mute" data-ring="${r.id}">Mute</button>
+        <button class="btn solo" data-act="solo" data-ring="${r.id}">Solo</button>
+      </div>
+
+      <div class="pad" data-ring="${r.id}">Play</div>
+    `;
+    root.appendChild(el);
+  });
+
+  // wire faders
+  root.querySelectorAll('.fader').forEach(f => {
+    f.addEventListener('input', e => {
+      const ring = e.target.dataset.ring;
+      const v = parseInt(e.target.value, 10);
+      state.channels[ring].vol = v;
+      document.getElementById('vol-' + ring).textContent = v;
+      sendCC(ring, v);
+    });
+  });
+
+  // wire M/S
+  root.querySelectorAll('.btn').forEach(b => {
+    b.addEventListener('click', e => {
+      const ring = e.target.dataset.ring;
+      const act = e.target.dataset.act;
+      state.channels[ring][act] = !state.channels[ring][act];
+      e.target.classList.toggle('active');
+      applyMuteSolo();
+    });
+  });
+
+  // wire trigger pads
+  root.querySelectorAll('.pad').forEach(p => {
+    p.addEventListener('mousedown', () => {
+      const ring = p.dataset.ring;
+      p.classList.add('hot');
+      triggerRing(ring);
+      setTimeout(() => p.classList.remove('hot'), 200);
+    });
+  });
+}
+
+function applyMuteSolo() {
+  const anySolo = Object.values(state.channels).some(c => c.solo);
+  RINGS.forEach(r => {
+    const ch = state.channels[r.id];
+    const stripEl = document.querySelector(`.strip[data-ring="${r.id}"]`);
+    const bandEl  = document.querySelector(`.ring-band[data-ring="${r.id}"]`);
+    const audible = !ch.mute && (!anySolo || ch.solo);
+    if (stripEl) stripEl.classList.toggle('solo-dim', !audible);
+    if (bandEl)  bandEl.classList.toggle('muted', !audible);
+  });
+}
+
+/* ---------------- triggering & MIDI ---------------- */
+function isAudible(ringId) {
+  const ch = state.channels[ringId];
+  const anySolo = Object.values(state.channels).some(c => c.solo);
+  return !ch.mute && (!anySolo || ch.solo);
+}
+
+function triggerRing(ringId) {
+  const r = RINGS.find(x => x.id === ringId);
+  if (!r) return;
+  if (!isAudible(ringId)) return;
+
+  const band = document.querySelector(`.ring-band[data-ring="${ringId}"]`);
+  if (band) {
+    band.classList.add('firing');
+    setTimeout(() => band.classList.remove('firing'), 220);
+  }
+  document.querySelectorAll(`.transducer[data-ring="${ringId}"]`).forEach(t => {
+    t.classList.add('firing');
+    setTimeout(() => t.classList.remove('firing'), 220);
+  });
+
+  bumpMeter(ringId);
+
+  // MIDI: whole-ring note
+  sendNoteOn(ringId, r.note, Math.round((state.channels[ringId].vol / 127) * 100));
+  setTimeout(() => sendNoteOff(ringId, r.note), 180);
+
+  // Audio: ring's base frequency
+  playRingSound(ringId, 0);
+}
+
+function triggerTransducer(ringId, idx) {
+  const r = RINGS.find(x => x.id === ringId);
+  if (!r) return;
+  if (!isAudible(ringId)) return;
+
+  // light only that transducer
+  const dot = document.querySelector(`.transducer[data-ring="${ringId}"][data-idx="${idx}"]`);
+  if (dot) {
+    dot.classList.add('firing');
+    setTimeout(() => dot.classList.remove('firing'), 220);
+  }
+  // soft glow on the band too
+  const band = document.querySelector(`.ring-band[data-ring="${ringId}"]`);
+  if (band) {
+    band.classList.add('firing');
+    setTimeout(() => band.classList.remove('firing'), 140);
+  }
+
+  bumpMeter(ringId, 0.7);
+
+  // MIDI: per-transducer note offset (0..7) so each dot is addressable
+  const note = r.note + idx;
+  sendNoteOn(ringId, note, Math.round((state.channels[ringId].vol / 127) * 100));
+  setTimeout(() => sendNoteOff(ringId, note), 160);
+
+  // Audio: detune per transducer in semitones
+  playRingSound(ringId, idx);
+}
+
+function bumpMeter(ringId, scale = 1) {
+  const ch = state.channels[ringId];
+  const meter = document.getElementById('meter-' + ringId);
+  if (!meter) return;
+  const peak = Math.min(100, scale * (ch.vol / 127) * 100 * (state.master / 127));
+  meter.style.height = peak + '%';
+  setTimeout(() => meter.style.height = '0%', 250);
+}
+
+function sendNoteOn(ringId, note, velocity) {
+  const r = RINGS.find(x => x.id === ringId);
+  if (!state.midiOut || !r) return;
+  const status = 0x90 + (r.midiCh - 1);
+  state.midiOut.send([status, note, velocity]);
+}
+function sendNoteOff(ringId, note) {
+  const r = RINGS.find(x => x.id === ringId);
+  if (!state.midiOut || !r) return;
+  const status = 0x80 + (r.midiCh - 1);
+  state.midiOut.send([status, note, 0]);
+}
+function sendCC(ringId, value) {
+  const r = RINGS.find(x => x.id === ringId);
+  if (!state.midiOut || !r) return;
+  const status = 0xB0 + (r.midiCh - 1);
+  state.midiOut.send([status, r.cc, value & 0x7F]);
+}
+
+/* ---------------- Web MIDI ---------------- */
+async function initMIDI() {
+  if (!navigator.requestMIDIAccess) {
+    document.getElementById('midi-status-text').textContent =
+      'MIDI unavailable';
+    return;
+  }
+  try {
+    const access = await navigator.requestMIDIAccess({ sysex: false });
+    populateMidiOutputs(access);
+    access.onstatechange = () => populateMidiOutputs(access);
+  } catch (err) {
+    document.getElementById('midi-status-text').textContent = 'MIDI denied';
+  }
+}
+function populateMidiOutputs(access) {
+  const sel = document.getElementById('midi-out-select');
+  const current = sel.value;
+  sel.innerHTML = '<option value="">Select output…</option>';
+  for (const out of access.outputs.values()) {
+    const opt = document.createElement('option');
+    opt.value = out.id;
+    opt.textContent = out.name;
+    sel.appendChild(opt);
+  }
+  if (current) sel.value = current;
+  sel.onchange = () => {
+    const out = [...access.outputs.values()].find(o => o.id === sel.value);
+    state.midiOut = out || null;
+    const statusEl = document.getElementById('midi-status');
+    const txt = document.getElementById('midi-status-text');
+    if (out) {
+      statusEl.classList.add('connected');
+      txt.textContent = out.name;
+    } else {
+      statusEl.classList.remove('connected');
+      txt.textContent = 'MIDI';
+    }
+  };
+}
+
+/* ---------------- master ---------------- */
+document.getElementById('master-vol').addEventListener('input', e => {
+  state.master = parseInt(e.target.value, 10);
+  document.getElementById('master-val').textContent = state.master;
+  // CC 7 on channel 16 as a master convention
+  if (state.midiOut) state.midiOut.send([0xBF, 7, state.master]);
+});
+
+/* ---------------- keyboard shortcuts (1-5 trigger rings) ---------------- */
+window.addEventListener('keydown', e => {
+  const map = ['head','heart','belly','butt','feet'];
+  const i = '12345'.indexOf(e.key);
+  if (i >= 0) triggerRing(map[i]);
+});
+
+/* ============================================================
+   AUDIO ENGINE — Web Audio API
+   Each ring synthesizes its own tone+noise so you can hear
+   the difference between layers without external hardware.
+   ============================================================ */
+const audio = {
+  ctx: null,
+  master: null,
+  analyser: null,
+  freqData: null,
+  noiseBuffer: null,
+  enabled: false,
+  // smoothed per-ring level (0..1) — drives the visual pulse
+  levels: { head: 0, heart: 0, belly: 0, butt: 0, feet: 0 },
+};
+
+// Frequency band each ring "listens to" on the master output.
+// When a ring fires, its spectral content lights up other rings too —
+// audio is distributed across the visualizer.
+const RING_BANDS = {
+  feet:  [20,    90],
+  butt:  [90,    220],
+  belly: [220,   700],
+  heart: [700,   2500],
+  head:  [2500,  12000],
+};
+
+function initAudio() {
+  if (audio.ctx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  audio.ctx = new Ctx();
+
+  // analyser sits between master gain and destination — taps spectrum
+  audio.master = audio.ctx.createGain();
+  audio.master.gain.value = state.master / 127;
+
+  audio.analyser = audio.ctx.createAnalyser();
+  audio.analyser.fftSize = 2048;
+  audio.analyser.smoothingTimeConstant = 0.6;
+  audio.freqData = new Uint8Array(audio.analyser.frequencyBinCount);
+
+  audio.master.connect(audio.analyser);
+  audio.analyser.connect(audio.ctx.destination);
+
+  // 2-second white noise buffer reused per trigger
+  const len = audio.ctx.sampleRate * 2;
+  const buf = audio.ctx.createBuffer(1, len, audio.ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  audio.noiseBuffer = buf;
+
+  startVisualizer();
+}
+
+/* ----- visualizer: distribute spectrum across the rings ----- */
+function startVisualizer() {
+  const ctx = audio.ctx;
+  const sr  = ctx.sampleRate;
+  const nyq = sr / 2;
+  const binCount = audio.analyser.frequencyBinCount;
+
+  // pre-compute bin ranges for each ring
+  const bandBins = {};
+  for (const id of Object.keys(RING_BANDS)) {
+    const [lo, hi] = RING_BANDS[id];
+    bandBins[id] = [
+      Math.max(1,  Math.floor(lo / nyq * binCount)),
+      Math.min(binCount - 1, Math.ceil(hi / nyq * binCount)),
+    ];
+  }
+
+  function frame() {
+    audio.analyser.getByteFrequencyData(audio.freqData);
+
+    for (const id of Object.keys(RING_BANDS)) {
+      const [b0, b1] = bandBins[id];
+      let sum = 0;
+      for (let i = b0; i <= b1; i++) sum += audio.freqData[i];
+      const avg = sum / ((b1 - b0 + 1) * 255); // 0..1
+      // smoothed lerp — quick attack, slow release for that "pulse" feel
+      const cur = audio.levels[id];
+      const target = avg;
+      const k = target > cur ? 0.55 : 0.10;
+      audio.levels[id] = cur + (target - cur) * k;
+    }
+    applyVisualizer();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function applyVisualizer() {
+  for (const r of RINGS) {
+    const lvl = audio.levels[r.id] || 0;
+    // pulse driven by CSS variable so hover/selected states still compose
+    const band = document.querySelector(`.ring-band[data-ring="${r.id}"]`);
+    if (band) band.style.setProperty('--pulse', lvl.toFixed(3));
+
+    document.querySelectorAll(`.transducer[data-ring="${r.id}"]`).forEach(d => {
+      d.style.setProperty('--pulse', lvl.toFixed(3));
+    });
+
+    // VU meter rides the level
+    const meter = document.getElementById('meter-' + r.id);
+    if (meter) {
+      const cur = parseFloat(meter.style.height) || 0;
+      const target = lvl * 100;
+      const next = target > cur ? target : Math.max(0, cur - 3);
+      meter.style.height = next + '%';
+    }
+  }
+}
+function alpha(a) {
+  const v = Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+  return v;
+}
+
+function setMasterGain() {
+  if (audio.master) audio.master.gain.value = state.master / 127;
+}
+
+function playRingSound(ringId, transducerIdx) {
+  if (!audio.enabled || !audio.ctx) return;
+  const r = RINGS.find(x => x.id === ringId);
+  const ch = state.channels[ringId];
+  if (!r || !ch) return;
+  const ctx = audio.ctx;
+  const now = ctx.currentTime;
+
+  // velocity from channel volume
+  const vel = ch.vol / 127;
+  if (vel <= 0.001) return;
+
+  // detune per transducer (each dot = +1 semitone) so individual
+  // dots are distinguishable but stay inside the ring's character
+  const detuneCents = transducerIdx * 100;
+
+  // ---- per-ring envelope ----
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0, now);
+  env.gain.linearRampToValueAtTime(vel, now + r.attack);
+  env.gain.exponentialRampToValueAtTime(0.0005, now + r.attack + r.decay);
+  env.connect(audio.master);
+
+  // ---- tone oscillator ----
+  const osc = ctx.createOscillator();
+  osc.type = r.tone;
+  osc.frequency.value = r.freq;
+  osc.detune.value = detuneCents;
+  const toneGain = ctx.createGain();
+  toneGain.gain.value = 1 - r.noiseMix;
+  osc.connect(toneGain).connect(env);
+  osc.start(now);
+  osc.stop(now + r.attack + r.decay + 0.05);
+
+  // sub-octave reinforcement for low rings
+  if (r.freq < 150) {
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.value = r.freq / 2;
+    sub.detune.value = detuneCents;
+    const subGain = ctx.createGain();
+    subGain.gain.value = 0.6 * (1 - r.noiseMix);
+    sub.connect(subGain).connect(env);
+    sub.start(now);
+    sub.stop(now + r.attack + r.decay + 0.05);
+  }
+
+  // ---- noise source through bandpass-shaped lowpass ----
+  const noise = ctx.createBufferSource();
+  noise.buffer = audio.noiseBuffer;
+  const noiseFilter = ctx.createBiquadFilter();
+  noiseFilter.type = 'lowpass';
+  noiseFilter.frequency.value = r.noiseLP;
+  noiseFilter.Q.value = 0.7;
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.value = r.noiseMix;
+  noise.connect(noiseFilter).connect(noiseGain).connect(env);
+  noise.start(now);
+  noise.stop(now + r.attack + r.decay + 0.05);
+}
+
+document.getElementById('audio-toggle').addEventListener('click', async () => {
+  initAudio();
+  if (audio.ctx.state === 'suspended') await audio.ctx.resume();
+  audio.enabled = !audio.enabled;
+  const btn = document.getElementById('audio-toggle');
+  btn.textContent = audio.enabled ? 'Audio on' : 'Enable audio';
+  btn.style.background = audio.enabled ? 'rgba(52,199,89,0.20)' : '';
+  btn.style.color = audio.enabled ? '#34c759' : '';
+});
+
+// keep master in sync with audio
+const origMasterHandler = document.getElementById('master-vol');
+origMasterHandler.addEventListener('input', () => setMasterGain());
+
+/* ============================================================
+   TOOLTIP — live ring/transducer info on hover
+   ============================================================ */
+const tooltipEl = document.getElementById('layer-tooltip');
+
+function showTooltip(ev, ringId, transducerIdx) {
+  const r = RINGS.find(x => x.id === ringId);
+  if (!r) return;
+  const ch = state.channels[ringId];
+  const status = ch.mute ? 'Muted' : (ch.solo ? 'Solo' : 'Live');
+  const isDot = typeof transducerIdx === 'number';
+  tooltipEl.style.setProperty('--tooltip-color', r.color);
+  tooltipEl.innerHTML = `
+    <div class="t-title">${r.name}${isDot ? ' &middot; T' + (transducerIdx + 1) : ''}</div>
+    <div class="t-row"><span>Channel</span><span class="v">${r.midiCh} mono</span></div>
+    <div class="t-row"><span>Frequency</span><span class="v">${r.freq} Hz</span></div>
+    <div class="t-row"><span>Tone</span><span class="v">${r.tone}</span></div>
+    <div class="t-row"><span>Noise</span><span class="v">${Math.round(r.noiseMix * 100)}%</span></div>
+    <div class="t-row"><span>Decay</span><span class="v">${r.decay.toFixed(2)}s</span></div>
+    <div class="t-row"><span>Volume</span><span class="v">${ch.vol}</span></div>
+    <div class="t-row"><span>Status</span><span class="v">${status}</span></div>
+    <div class="t-hint">${isDot
+      ? 'Click to play this transducer.'
+      : 'Click to play. Double-click to mute. Scroll to set volume.'}</div>
+  `;
+  moveTooltip(ev);
+  tooltipEl.classList.add('visible');
+}
+function moveTooltip(ev) {
+  tooltipEl.style.left = ev.clientX + 'px';
+  tooltipEl.style.top  = ev.clientY + 'px';
+}
+function hideTooltip() {
+  tooltipEl.classList.remove('visible');
+}
+
+/* ---------------- init ---------------- */
+renderOctagon();
+renderStrips();
+initMIDI();
+</script>
+</body>
+</html>
