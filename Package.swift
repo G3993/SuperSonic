@@ -19,7 +19,7 @@ let package = Package(
     products: [
         .library(name: "SoundTempleCore", targets: ["SoundTempleCore"]),
         .executable(name: "SoundTempleSelfTest", targets: ["SoundTempleSelfTest"]),
-        // .executable(name: "SoundTemple", targets: ["SoundTempleApp"]),  // Requires Xcode
+        .executable(name: "SoundTemple", targets: ["SoundTempleApp"]),
     ],
     dependencies: [],
     targets: [

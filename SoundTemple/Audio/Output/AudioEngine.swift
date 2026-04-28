@@ -70,13 +70,19 @@ public final class AudioEngine: @unchecked Sendable {
         self.bandSplitter = BandSplitter(sampleRate: Float(engineSampleRate), maxFrames: cap)
         self.zones = (0..<5).map { ZoneChannel(zone: $0) }
 
-        // 5-channel output format. macOS Core Audio handles >2-channel output
-        // when the AVAudioFormat layout matches and the engine output node's
-        // AU has its channelMap configured below.
-        guard let outputFormat = AVAudioFormat(standardFormatWithSampleRate: engineSampleRate,
-                                               channels: engineChannelCount) else {
-            fatalError("Failed to create 5-channel output format")
+        // 5-channel output format. AVAudioFormat for >2 channels needs an explicit
+        // AVAudioChannelLayout — `standardFormatWithSampleRate` is mono/stereo only,
+        // and the channel-count constructor returns nil for non-standard counts.
+        // `kAudioChannelLayoutTag_DiscreteInOrder | N` declares N independent mono
+        // channels with no spatial relationship — exactly what we want for the bed.
+        let layoutTag = AudioChannelLayoutTag(kAudioChannelLayoutTag_DiscreteInOrder | UInt32(engineChannelCount))
+        guard let layout = AVAudioChannelLayout(layoutTag: layoutTag) else {
+            fatalError("Failed to create 5-channel discrete layout")
         }
+        let outputFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                         sampleRate: engineSampleRate,
+                                         interleaved: false,
+                                         channelLayout: layout)
 
         // Capture every dependency the render block needs as a local. The
         // closure becomes self-free — no `[unowned self]`, no retain on each

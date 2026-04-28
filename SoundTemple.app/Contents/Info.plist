@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>                  <string>SoundTemple</string>
+  <key>CFBundleDisplayName</key>           <string>SoundTemple</string>
+  <key>CFBundleExecutable</key>            <string>SoundTemple</string>
+  <key>CFBundleIdentifier</key>            <string>dev.soundtemple.SoundTemple</string>
+  <key>CFBundleVersion</key>               <string>1</string>
+  <key>CFBundleShortVersionString</key>    <string>0.1.0</string>
+  <key>CFBundlePackageType</key>           <string>APPL</string>
+  <key>LSMinimumSystemVersion</key>        <string>14.4</string>
+  <key>NSHighResolutionCapable</key>       <true/>
+  <key>LSUIElement</key>                   <false/>
+  <key>NSPrincipalClass</key>              <string>NSApplication</string>
+  <key>NSScreenCaptureUsageDescription</key><string>SoundTemple captures system audio (Spotify, YouTube, Apple Music, browser) and routes it to the 5-zone sound bed.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>SoundTemple captures system audio and routes it to the 5-zone sound bed.</string>
+  <key>NSMicrophoneUsageDescription</key>  <string>SoundTemple captures system audio output (not your microphone) but macOS shows this prompt for any audio capture path.</string>
+</dict>
+</plist>
