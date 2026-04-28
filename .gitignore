@@ -10,5 +10,8 @@ DerivedData/
 Package.resolved
 *.xcuserstate
 
+## Wrapped app bundle (build artifact)
+SoundTemple.app/
+
 ## Logs
 *.log
