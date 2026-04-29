@@ -41,6 +41,13 @@ public final class AppState: ObservableObject {
 
     public init() {
         refreshDevices()
+        // Debug: launch with --auto-test-tone to start the test tone immediately,
+        // useful for screenshot/UX iteration without granting Screen Recording.
+        if ProcessInfo.processInfo.arguments.contains("--auto-test-tone") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                self?.playTestTone()
+            }
+        }
     }
 
     public func refreshDevices() {

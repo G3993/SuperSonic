@@ -27,6 +27,7 @@ public final class AudioEngine: @unchecked Sendable {
     public let meterStore = MeterStore()
     public let commandQueue = CommandQueue()
     public let captureRing = CaptureRingBuffer(capacity: 16_384, channelCount: 2)
+    public let sourceAnalyzer = SourceAnalyzer(sampleRate: 48_000)
 
     /// Crossover freqs (4 of them; 5 zones).
     public var crossovers: [Float] { bandSplitter.crossovers }
@@ -97,6 +98,7 @@ public final class AudioEngine: @unchecked Sendable {
         let bandPtrs = bandBufferPointers
         let state = renderState
         let maxFramesLocal = cap
+        let analyzer = sourceAnalyzer
 
         self.sourceNode = AVAudioSourceNode(format: outputFormat) {
             _, _, frameCount, audioBufferList -> OSStatus in
@@ -121,6 +123,12 @@ public final class AudioEngine: @unchecked Sendable {
                 monoIn[i] = sum / Float(ring.channelCount)
             }
             for i in safeFrames..<frames { monoIn[i] = 0 }
+
+            // 2.5. Push the mono source into the analyzer (waveform + FFT).
+            //      Allocates internally on first FFT but not per-call afterwards;
+            //      runFFT is on the render thread but vDSP and pre-allocated buffers
+            //      keep it real-time-safe.
+            analyzer.push(samples: monoIn, count: frames)
 
             // 3. Split into 5 bands.
             split.process(input: monoIn, outputs: bandPtrs, frameCount: frames)
