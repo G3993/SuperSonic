@@ -7,53 +7,38 @@ import AppKit
 enum Design {
     static let zoneNames = ["Head", "Heart", "Belly", "Root", "Feet"]
     static let zoneColors: [Color] = [
-        Color(white: 0.94),  // Head
-        Color(white: 0.72),  // Heart
-        Color(white: 0.48),  // Belly
-        Color(white: 0.23),  // Root
-        Color(white: 0.05),  // Feet
+        Color(white: 0.94),  // Head — outermost
+        Color(white: 0.76),  // Heart
+        Color(white: 0.56),  // Belly
+        Color(white: 0.32),  // Root
+        Color(white: 0.10),  // Feet — center, deepest
     ]
 
-    // Octagon geometry — equal-width 5 rings (matches the physical bed layout)
+    // Equal-width 5 rings
     static let octRadii: [CGFloat] = [340, 272, 204, 136, 68]
     static let octVertices = 8
-    static let apothem: CGFloat = cos(.pi / CGFloat(octVertices)) // ~0.9239
+    static let apothem: CGFloat = cos(.pi / CGFloat(octVertices))
 
-    // Apple HIG label hierarchy
     static let labelPrimary    = Color(white: 1.0)
-    static let labelSecondary  = Color(white: 1.0).opacity(0.60)
-    static let labelTertiary   = Color(white: 1.0).opacity(0.30)
+    static let labelSecondary  = Color(white: 1.0).opacity(0.62)
+    static let labelTertiary   = Color(white: 1.0).opacity(0.36)
     static let labelQuaternary = Color(white: 1.0).opacity(0.18)
 
-    // Hairlines
-    static let hairline = Color.white.opacity(0.08)
+    static let hairline = Color.white.opacity(0.07)
+    static let systemGreen = Color(red: 0.20, green: 0.78, blue: 0.35)
+    static let systemRed   = Color(red: 1.00, green: 0.27, blue: 0.23)
+    static let systemYellow = Color(red: 1.00, green: 0.84, blue: 0.04)
 
-    // System accents (Apple HIG)
-    static let systemGreen    = Color(red: 0.20, green: 0.78, blue: 0.35)
-    static let systemRed      = Color(red: 1.00, green: 0.27, blue: 0.23)
-    static let systemYellow   = Color(red: 1.00, green: 0.84, blue: 0.04)
-
-    // Crossover frequencies (must mirror BandSplitter defaults)
-    static let crossovers: [Float] = [90, 220, 700, 2500]
-
-    // Spacing
-    static let topbarHeight: CGFloat = 56
-    static let livefeedHeight: CGFloat = 132
-    static let railWidth: CGFloat = 460
-
-    // Apple's spring easing
-    static let spring = Animation.spring(response: 0.35, dampingFraction: 0.78)
+    static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
 }
 
-// MARK: - ContentView
+// MARK: - ContentView (minimal Apple-Music-style)
 
 public struct ContentView: View {
     @EnvironmentObject var appState: AppState
     @State private var showFileImporter = false
-    @State private var hoveredRing: Int? = nil
-    @State private var selectedRing: Int? = nil
     @State private var snapshot: MeterStore.Snapshot = MeterStore().snapshot()
-    @State private var sourceSnap: SourceAnalyzer.Snapshot = SourceAnalyzer.Snapshot(
+    @State private var sourceSnap = SourceAnalyzer.Snapshot(
         waveform: Array(repeating: 0, count: SourceAnalyzer.waveformPoints),
         spectrum: Array(repeating: 0, count: SourceAnalyzer.spectrumBins)
     )
@@ -62,39 +47,52 @@ public struct ContentView: View {
 
     public var body: some View {
         ZStack {
-            // True-black backdrop
+            // Backdrop — true black + soft radial wash for depth
             Color.black.ignoresSafeArea()
+            RadialGradient(colors: [Color(white: 0.08), .black],
+                          center: .center, startRadius: 100, endRadius: 800)
+                .ignoresSafeArea()
 
+            // Main content
             VStack(spacing: 0) {
                 topBar
                 Divider().background(Design.hairline)
 
-                liveFeedBar
-                Divider().background(Design.hairline)
+                // The octagon dominates. Everything else lives in negative space.
+                ZStack {
+                    PondView(snapshot: snapshot, preset: appState.preset)
+                        .padding(48)
+                        .opacity(appState.needsScreenRecording ? 0.18 : 1.0)
 
-                HStack(spacing: 0) {
-                    octagonStage
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if appState.needsScreenRecording {
+                        GrantAccessCard(grant: { appState.requestScreenRecordingThenListen() },
+                                        openSettings: { appState.openSystemSettingsForScreenRecording() })
+                            .transition(.opacity)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(Design.spring, value: appState.needsScreenRecording)
 
-                    Divider().background(Design.hairline)
+                nowPlayingLine
+                presetChips
+                intensityRow
 
-                    channelRail
-                        .frame(width: Design.railWidth)
-                        .background(VisualEffectBackground(material: .underWindowBackground,
-                                                           blendingMode: .behindWindow))
+                if appState.showDetails {
+                    Divider().background(Design.hairline).padding(.top, 12)
+                    DetailRail(snapshot: snapshot)
+                        .environmentObject(appState)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
         .preferredColorScheme(.dark)
-        .frame(minWidth: 1200, minHeight: 820)
+        .frame(minWidth: 980, minHeight: 760)
         .onChange(of: appState.requestOpenFile) { _, new in
             if new { showFileImporter = true; appState.requestOpenFile = false }
         }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [.audio, .mp3, .mpeg4Audio, .wav, .aiff],
-            allowsMultipleSelection: false
-        ) { result in
+        .fileImporter(isPresented: $showFileImporter,
+                      allowedContentTypes: [.audio, .mp3, .mpeg4Audio, .wav, .aiff],
+                      allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
                 appState.playFile(url)
             }
@@ -104,17 +102,9 @@ public struct ContentView: View {
                                meterSnap: $snapshot,
                                sourceSnap: $sourceSnap))
         .background(
-            ZStack {
-                ForEach(0..<5) { z in
-                    Button("") {
-                        appState.toggleZoneMute(z)
-                        selectedRing = z
-                    }
-                    .keyboardShortcut(KeyEquivalent(Character("\(z + 1)")), modifiers: [])
-                    .opacity(0)
-                }
+            Group {
                 Button("") {
-                    if appState.source == .none { appState.playSystemAudio() }
+                    if case .none = appState.source { appState.autoStartListening() }
                     else { appState.stopSource() }
                 }
                 .keyboardShortcut(.space, modifiers: [])
@@ -123,468 +113,229 @@ public struct ContentView: View {
         )
     }
 
-    // MARK: Top bar
+    // MARK: Top bar — minimal
 
     @ViewBuilder
     private var topBar: some View {
-        HStack(spacing: 14) {
-            // Brand
-            HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            // Brand mark — status dot + wordmark
+            HStack(spacing: 9) {
                 Circle()
-                    .fill(appState.source == .none ? Design.labelTertiary : Design.systemGreen)
+                    .fill(isPlaying ? Design.systemGreen : Design.labelTertiary)
                     .frame(width: 7, height: 7)
-                    .shadow(color: appState.source == .none ? .clear : Design.systemGreen.opacity(0.7), radius: 6)
-                    .animation(Design.spring, value: appState.source)
+                    .shadow(color: isPlaying ? Design.systemGreen.opacity(0.7) : .clear, radius: 6)
+                    .animation(Design.spring, value: isPlaying)
                 Text("SoundTemple")
                     .font(.system(size: 14, weight: .semibold))
                     .tracking(-0.2)
                     .foregroundStyle(Design.labelPrimary)
             }
-            .padding(.leading, 6)
-
-            Spacer().frame(width: 8)
-
-            sourceMenu
-            outputMenu
+            .padding(.leading, 4)
 
             Spacer()
 
-            // Master fader
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Design.labelSecondary)
-                Slider(value: Binding(
-                    get: { Double(appState.masterGain) },
-                    set: { appState.setMasterGain(Float($0)) }
-                ), in: 0...1)
-                .controlSize(.small)
-                .frame(width: 160)
-                Text(String(format: "%.0f", appState.masterGain * 100))
-                    .font(.system(size: 12)).monospacedDigit()
-                    .foregroundStyle(Design.labelSecondary)
-                    .frame(width: 30, alignment: .trailing)
-            }
-
-            Button { appState.panicStop() } label: {
-                Text("Stop")
-                    .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .foregroundStyle(.white)
-                    .background(Capsule().fill(Design.systemRed.opacity(0.85)))
+            // Stop / Play toggle
+            Button {
+                if isPlaying { appState.stopSource() }
+                else { appState.autoStartListening() }
+            } label: {
+                Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .frame(width: 28, height: 28)
+                    .foregroundStyle(isPlaying ? .white : Design.labelPrimary)
+                    .background(
+                        Circle().fill(isPlaying ? Design.systemRed.opacity(0.85) : Color.white.opacity(0.08))
+                    )
             }
             .buttonStyle(.plain)
-            .help("Panic stop — fade master to silence in 1.5s")
+            .help(isPlaying ? "Stop" : "Start listening (Space)")
+
+            // Overflow menu — output device, file picker, details toggle
+            Menu {
+                Section("Source") {
+                    Button { appState.autoStartListening() } label: { Label("Listen to system audio", systemImage: "waveform.and.mic") }
+                    Button { showFileImporter = true } label: { Label("Open audio file…", systemImage: "doc") }
+                    Button { appState.playTestTone() } label: { Label("Test tone", systemImage: "waveform") }
+                }
+                Section("Output") {
+                    ForEach(appState.outputDevices, id: \.uid) { dev in
+                        Button("\(dev.name) — \(dev.outputChannelCount) ch") {
+                            appState.bindDevice(uid: dev.uid)
+                        }
+                    }
+                    Button("System default") { appState.bindDevice(uid: nil) }
+                }
+                Divider()
+                Toggle(isOn: $appState.showDetails) {
+                    Label("Show per-zone controls", systemImage: "slider.horizontal.3")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 28)
+                    .foregroundStyle(Design.labelSecondary)
+                    .background(Circle().fill(Color.white.opacity(0.05)))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
         }
         .padding(.horizontal, 18)
-        .frame(height: Design.topbarHeight)
+        .frame(height: 50)
         .background(VisualEffectBackground(material: .titlebar, blendingMode: .behindWindow))
     }
 
-    @ViewBuilder
-    private var sourceMenu: some View {
-        Menu {
-            Button { showFileImporter = true } label: { Label("Open audio file…", systemImage: "doc") }
-            Button { appState.playSystemAudio() } label: { Label("Capture system audio", systemImage: "waveform.and.mic") }
-            Button { appState.playTestTone() } label: { Label("Test tone", systemImage: "waveform") }
-            Divider()
-            Button { appState.stopSource() } label: { Label("Stop source", systemImage: "stop.circle") }
-        } label: {
-            pillLabel(systemImage: sourceIcon, text: appState.sourceLabel, maxWidth: 240)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+    private var isPlaying: Bool {
+        if case .none = appState.source { return false }
+        return true
     }
 
-    private var sourceIcon: String {
+    // MARK: Now playing line
+
+    @ViewBuilder
+    private var nowPlayingLine: some View {
+        Text(nowPlayingText)
+            .font(.system(size: 12, weight: .medium))
+            .tracking(0.3)
+            .foregroundStyle(Design.labelTertiary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+            .padding(.bottom, 16)
+    }
+
+    private var nowPlayingText: String {
         switch appState.source {
-        case .none: return "speaker.slash"
-        case .file: return "doc"
-        case .systemAudio: return "waveform.and.mic"
-        case .testTone: return "waveform"
+        case .none:        return "Press play, or hit Space"
+        case .systemAudio: return "Listening · system audio"
+        case .testTone:    return "Test tone · 110 Hz + noise"
+        case .file(let u): return "Playing · \(u.deletingPathExtension().lastPathComponent)"
         }
     }
 
+    // MARK: Preset chips
+
     @ViewBuilder
-    private var outputMenu: some View {
-        Menu {
-            ForEach(appState.outputDevices, id: \.uid) { dev in
-                Button("\(dev.name) — \(dev.outputChannelCount) ch") {
-                    appState.bindDevice(uid: dev.uid)
+    private var presetChips: some View {
+        HStack(spacing: 10) {
+            ForEach(SessionPreset.allCases) { p in
+                PresetChip(preset: p, active: appState.preset == p) {
+                    withAnimation(Design.spring) { appState.preset = p }
                 }
             }
-            Divider()
-            Button("System default") { appState.bindDevice(uid: nil) }
-            Button("Refresh") { appState.refreshDevices() }
-        } label: {
-            pillLabel(systemImage: "rectangle.connected.to.line.below",
-                      text: currentDeviceLabel, maxWidth: 280)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 18)
     }
 
-    private var currentDeviceLabel: String {
-        if let uid = appState.selectedDeviceUID,
-           let dev = appState.outputDevices.first(where: { $0.uid == uid }) {
-            return "\(dev.name) — \(dev.outputChannelCount) ch"
-        }
-        return "Select output…"
-    }
+    // MARK: Intensity row
 
     @ViewBuilder
-    private func pillLabel(systemImage: String, text: String, maxWidth: CGFloat) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: systemImage).font(.system(size: 11))
-            Text(text)
-                .font(.system(size: 12))
-                .lineLimit(1).truncationMode(.middle)
+    private var intensityRow: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "speaker.wave.1")
+                .font(.system(size: 11))
+                .foregroundStyle(Design.labelTertiary)
+            Slider(value: Binding(
+                get: { Double(appState.intensity) },
+                set: { appState.intensity = Float($0) }
+            ), in: 0...1)
+            .controlSize(.regular)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(Design.labelSecondary)
         }
-        .foregroundStyle(Design.labelPrimary)
-        .padding(.horizontal, 12).padding(.vertical, 7)
-        .frame(maxWidth: maxWidth, alignment: .leading)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-    }
-
-    // MARK: Live feed bar (waveform + spectrum)
-
-    @ViewBuilder
-    private var liveFeedBar: some View {
-        HStack(spacing: 16) {
-            // Source label
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Source")
-                    .font(.system(size: 10, weight: .medium))
-                    .tracking(0.6)
-                    .foregroundStyle(Design.labelTertiary)
-                Text(sourceTitleLine)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Design.labelPrimary)
-                Text(sourceSubLine)
-                    .font(.system(size: 11)).monospacedDigit()
-                    .foregroundStyle(Design.labelSecondary)
-            }
-            .frame(width: 220, alignment: .leading)
-
-            // Waveform
-            WaveformView(samples: sourceSnap.waveform)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // Spectrum analyzer w/ band dividers
-            SpectrumView(magnitudes: sourceSnap.spectrum,
-                         crossovers: Design.crossovers,
-                         sampleRate: 48_000)
-                .frame(width: 360, height: 100)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .frame(height: Design.livefeedHeight)
-        .background(VisualEffectBackground(material: .headerView, blendingMode: .behindWindow))
-    }
-
-    private var sourceTitleLine: String {
-        switch appState.source {
-        case .none: return "Nothing playing"
-        case .file(let url): return url.deletingPathExtension().lastPathComponent
-        case .systemAudio: return "System audio"
-        case .testTone: return "Test tone"
-        }
-    }
-
-    private var sourceSubLine: String {
-        switch appState.source {
-        case .none: return "Pick a source above, or press Space"
-        case .systemAudio: return "Live · 48 kHz · captured via ScreenCaptureKit"
-        default: return "Live · 48 kHz"
-        }
-    }
-
-    // MARK: Octagon stage
-
-    @ViewBuilder
-    private var octagonStage: some View {
-        GeometryReader { geo in
-            ZStack {
-                RadialGradient(colors: [Color(white: 0.10),
-                                        Color(white: 0.03),
-                                        .black],
-                              center: .center, startRadius: 80, endRadius: 700)
-                    .opacity(0.9)
-
-                // Empty-state hero
-                if appState.source == .none {
-                    EmptyStateHero(playSystemAudio: { appState.playSystemAudio() },
-                                   playFile: { showFileImporter = true })
-                        .transition(.opacity)
-                } else {
-                    OctagonView(
-                        snapshot: snapshot,
-                        hovered: hoveredRing,
-                        selected: selectedRing,
-                        onHoverRing: { hoveredRing = $0 },
-                        onSelectRing: { z in
-                            selectedRing = z
-                        }
-                    )
-                    .frame(width: min(geo.size.width, geo.size.height) - 60,
-                           height: min(geo.size.width, geo.size.height) - 60)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity)
-                }
-            }
-            .padding(28)
-            .animation(Design.spring, value: appState.source == .none)
-        }
-    }
-
-    // MARK: Channel rail
-
-    @ViewBuilder
-    private var channelRail: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Body zones")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Design.labelPrimary)
-                Spacer()
-                Text("5 mono outputs")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Design.labelTertiary)
-            }
-            .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 8)
-
-            HStack(spacing: 0) {
-                ForEach(0..<5, id: \.self) { z in
-                    if z != 0 {
-                        Rectangle().fill(Design.hairline).frame(width: 1).padding(.vertical, 16)
-                    }
-                    ChannelStrip(zone: z, snapshot: snapshot, selected: selectedRing == z)
-                        .environmentObject(appState)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .onTapGesture { selectedRing = z }
-                }
-            }
-
-            HStack {
-                Text(appState.statusMessage)
-                    .font(.system(size: 11)).foregroundStyle(Design.labelTertiary)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Text("⌘1–5 fire · Space toggles source")
-                    .font(.system(size: 10)).foregroundStyle(Design.labelQuaternary)
-            }
-            .padding(.horizontal, 22).padding(.bottom, 12).padding(.top, 8)
-        }
+        .padding(.horizontal, 60)
+        .padding(.bottom, 24)
     }
 }
 
-// MARK: - Live waveform
+// MARK: - Preset chip
 
-struct WaveformView: View {
-    let samples: [Float]
-    var body: some View {
-        GeometryReader { geo in
-            Canvas { ctx, size in
-                let mid = size.height / 2
-                let n = samples.count
-                guard n > 1 else { return }
-                let dx = size.width / CGFloat(n - 1)
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: mid))
-                for i in 0..<n {
-                    let x = CGFloat(i) * dx
-                    let y = mid - CGFloat(samples[i]) * mid * 0.95
-                    path.addLine(to: CGPoint(x: x, y: y))
-                }
-                ctx.stroke(path,
-                           with: .color(Design.labelPrimary.opacity(0.85)),
-                           lineWidth: 1)
-                // baseline
-                var base = Path()
-                base.move(to: CGPoint(x: 0, y: mid))
-                base.addLine(to: CGPoint(x: size.width, y: mid))
-                ctx.stroke(base,
-                           with: .color(Design.labelQuaternary),
-                           style: .init(lineWidth: 0.5, dash: [2, 4]))
-            }
-        }
-    }
-}
-
-// MARK: - Spectrum analyzer w/ band dividers
-
-struct SpectrumView: View {
-    let magnitudes: [Float]
-    let crossovers: [Float]
-    let sampleRate: Float
-
-    private let logMin: Float = 20
-    private let logMax: Float = 16_000
+struct PresetChip: View {
+    let preset: SessionPreset
+    let active: Bool
+    let action: () -> Void
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottomLeading) {
-                // Bars
-                Canvas { ctx, size in
-                    let n = magnitudes.count
-                    guard n > 0 else { return }
-                    let bw = size.width / CGFloat(n)
-                    for i in 0..<n {
-                        let h = max(2, CGFloat(magnitudes[i]) * size.height)
-                        let rect = CGRect(x: CGFloat(i) * bw + 1,
-                                          y: size.height - h,
-                                          width: bw - 2,
-                                          height: h)
-                        // Map this bar's center frequency to a zone color.
-                        let f0 = pow(2, log2(logMin) + Float(i) * (log2(logMax) - log2(logMin)) / Float(n))
-                        let zone = zoneIndex(forFreq: f0)
-                        let color = Design.zoneColors[zone].opacity(0.90)
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 1.5),
-                                 with: .color(color))
-                    }
-                }
-
-                // Crossover divider lines
-                Canvas { ctx, size in
-                    for f in crossovers {
-                        let x = freqToX(f, width: size.width)
-                        var p = Path()
-                        p.move(to: CGPoint(x: x, y: 0))
-                        p.addLine(to: CGPoint(x: x, y: size.height))
-                        ctx.stroke(p,
-                                   with: .color(Design.labelTertiary),
-                                   style: .init(lineWidth: 0.5, dash: [3, 3]))
-                    }
-                }
-                .allowsHitTesting(false)
-
-                // Frequency labels along bottom
-                HStack(spacing: 0) {
-                    ForEach(0..<5, id: \.self) { z in
-                        Text(zoneLabel(z))
-                            .font(.system(size: 9, weight: .medium))
-                            .tracking(0.5)
-                            .foregroundStyle(Design.labelTertiary)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.bottom, -16)
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: preset.icon)
+                    .font(.system(size: 12))
+                Text(preset.title)
+                    .font(.system(size: 13, weight: .medium))
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .foregroundStyle(active ? Color.black : Design.labelPrimary)
+            .background(
+                Capsule().fill(active ? Color.white.opacity(0.94) : Color.white.opacity(0.07))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(active ? Color.clear : Color.white.opacity(0.05), lineWidth: 1)
+            )
         }
-    }
-
-    private func zoneLabel(_ z: Int) -> String {
-        // Show zone label below the band region.
-        switch z {
-        case 0: return "FEET <90"
-        case 1: return "ROOT 90–220"
-        case 2: return "BELLY 220–700"
-        case 3: return "HEART 700–2.5k"
-        case 4: return "HEAD >2.5k"
-        default: return ""
-        }
-    }
-
-    private func freqToX(_ f: Float, width: CGFloat) -> CGFloat {
-        let frac = (log2(f) - log2(logMin)) / (log2(logMax) - log2(logMin))
-        return CGFloat(max(0, min(1, frac))) * width
-    }
-
-    private func zoneIndex(forFreq f: Float) -> Int {
-        // 0=Head, 1=Heart, 2=Belly, 3=Root, 4=Feet
-        if f < crossovers[0] { return 4 }      // Feet
-        if f < crossovers[1] { return 3 }      // Root
-        if f < crossovers[2] { return 2 }      // Belly
-        if f < crossovers[3] { return 1 }      // Heart
-        return 0                                // Head
+        .buttonStyle(.plain)
+        .help(preset.subtitle)
     }
 }
 
-// MARK: - Empty state hero
+// MARK: - Grant Access card (TCC)
 
-struct EmptyStateHero: View {
-    let playSystemAudio: () -> Void
-    let playFile: () -> Void
-
+struct GrantAccessCard: View {
+    let grant: () -> Void
+    let openSettings: () -> Void
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: "waveform.path")
-                .font(.system(size: 48, weight: .ultraLight))
+            Image(systemName: "lock.fill")
+                .font(.system(size: 36, weight: .ultraLight))
                 .foregroundStyle(Design.labelSecondary)
-
-            Text("Play any music. Feel it everywhere.")
+            Text("Allow SoundTemple to listen")
                 .font(.system(size: 22, weight: .semibold))
                 .tracking(-0.4)
                 .foregroundStyle(Design.labelPrimary)
-
-            Text("SoundTemple captures whatever's playing on your Mac and distributes it across the bed's five body zones.")
+            Text("To route system audio (Spotify, Apple Music, YouTube) into the bed, grant Screen Recording access in System Settings.")
                 .font(.system(size: 13))
                 .foregroundStyle(Design.labelSecondary)
                 .frame(maxWidth: 460)
                 .multilineTextAlignment(.center)
-
-            HStack(spacing: 12) {
-                Button(action: playSystemAudio) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "play.fill")
-                        Text("Listen to system audio")
-                    }
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 18).padding(.vertical, 10)
-                    .foregroundStyle(.black)
-                    .background(Capsule().fill(Color.white.opacity(0.94)))
+            HStack(spacing: 10) {
+                Button(action: grant) {
+                    Text("Grant access")
+                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 20).padding(.vertical, 10)
+                        .foregroundStyle(.black)
+                        .background(Capsule().fill(Color.white.opacity(0.94)))
                 }
                 .buttonStyle(.plain)
-
-                Button(action: playFile) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "doc")
-                        Text("Open file…")
-                    }
-                    .font(.system(size: 13))
-                    .padding(.horizontal, 18).padding(.vertical, 10)
-                    .foregroundStyle(Design.labelPrimary)
-                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                Button(action: openSettings) {
+                    Text("Open System Settings")
+                        .font(.system(size: 13))
+                        .padding(.horizontal, 20).padding(.vertical, 10)
+                        .foregroundStyle(Design.labelPrimary)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.top, 6)
+            .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(36)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(.regularMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.5), radius: 30, y: 10)
     }
 }
 
-// MARK: - MeterRefresh — drives both meter + source-analyzer snapshots @ 60 Hz
+// MARK: - PondView — the centerpiece
 
-struct MeterRefresh: ViewModifier {
-    let meterStore: MeterStore
-    let analyzer: SourceAnalyzer
-    @Binding var meterSnap: MeterStore.Snapshot
-    @Binding var sourceSnap: SourceAnalyzer.Snapshot
-    @State private var timer: Timer?
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                timer = Timer.scheduledTimer(withTimeInterval: 1.0/60.0, repeats: true) { _ in
-                    meterSnap = meterStore.snapshot()
-                    meterStore.decayPeaks()
-                    sourceSnap = analyzer.snapshot()
-                }
-            }
-            .onDisappear { timer?.invalidate(); timer = nil }
-    }
-}
-
-// MARK: - OctagonView (with wave ripples)
-
-struct OctagonView: View {
+struct PondView: View {
     let snapshot: MeterStore.Snapshot
-    let hovered: Int?
-    let selected: Int?
-    let onHoverRing: (Int?) -> Void
-    let onSelectRing: (Int) -> Void
-
-    @State private var rippleStart: Date = .now
+    let preset: SessionPreset
 
     private let radii = Design.octRadii
     private let zoneColors = Design.zoneColors
@@ -594,44 +345,42 @@ struct OctagonView: View {
             Canvas { ctx, size in
                 ctx.translateBy(x: size.width / 2, y: size.height / 2)
 
-                // Concentric ring bands — at REST opacity ~28% so audio pulse
-                // has dynamic range to lift toward 100%. (UX-PUNCHLIST P0-5)
+                let t = context.date.timeIntervalSinceReferenceDate
+                let breathe = 1 + sin(t * 0.7) * 0.006
+
+                // Aggregate audio level (used to drive ripple intensity).
+                var totalRMS: Double = 0
+                for z in 0..<5 { totalRMS += Double(snapshot.zoneRMS(z)) }
+                let avgLevel = min(1.0, totalRMS * 1.2)
+
+                // 1. Concentric ring bands at low resting opacity.
                 for z in 0..<5 {
                     let outer = radii[z]
                     let inner = z < 4 ? radii[z + 1] : 0
                     let rms = snapshot.zoneRMS(z)
                     let pulse = min(1.0, CGFloat(rms) * 4.0)
-                    let breathe = 1 + sin(context.date.timeIntervalSinceReferenceDate * 0.7) * 0.005
+                    let baseOpacity: Double = 0.22
+                    let opacity = baseOpacity + Double(pulse) * (1 - baseOpacity)
                     let baseColor = zoneColors[z]
-                    let restOpacity: Double = 0.28
-                    let activeOpacity = restOpacity + Double(pulse) * (1 - restOpacity)
 
                     let bandPath = ringPath(outer: outer * breathe, inner: inner * breathe)
-                    ctx.fill(bandPath, with: .color(baseColor.opacity(activeOpacity)))
+                    ctx.fill(bandPath, with: .color(baseColor.opacity(opacity)))
 
                     if pulse > 0.04 {
                         ctx.drawLayer { layer in
-                            layer.addFilter(.shadow(color: baseColor.opacity(0.65),
-                                                    radius: 8 + 36 * pulse))
+                            layer.addFilter(.shadow(color: baseColor.opacity(0.55),
+                                                    radius: 6 + 28 * pulse))
                             layer.stroke(octagonPath(radius: outer * breathe),
                                          with: .color(baseColor.opacity(0.45)),
-                                         lineWidth: 1.5)
+                                         lineWidth: 1.2)
                         }
-                    }
-
-                    if hovered == z || selected == z {
-                        ctx.stroke(octagonPath(radius: outer * breathe),
-                                   with: .color(.white.opacity(0.30)),
-                                   lineWidth: 1)
                     }
                 }
 
-                // Transducer dots
+                // 2. Transducer dots — 32 outer + 1 center.
                 let dotFill: [Color] = [
-                    Color(white: 0.10),
-                    Color(white: 0.05),
-                    Color(white: 0.94),
-                    Color(white: 0.94),
+                    Color(white: 0.10), Color(white: 0.05),
+                    Color(white: 0.94), Color(white: 0.94),
                 ]
                 for z in 0..<4 {
                     let outer = radii[z]
@@ -641,8 +390,7 @@ struct OctagonView: View {
                     let pulse = min(1.0, CGFloat(rms) * 4.0)
                     let scale = 1 + pulse * 0.7
                     let dotR: CGFloat = 11 * scale
-                    let restOpacity: Double = 0.40
-                    let dotOpacity = restOpacity + Double(pulse) * (1 - restOpacity)
+                    let dotOpacity: Double = 0.42 + Double(pulse) * 0.58
                     for i in 0..<Design.octVertices {
                         let a = -CGFloat.pi / 2 + CGFloat(i) * (2 * .pi / CGFloat(Design.octVertices))
                         let cx = cos(a) * rMid
@@ -650,65 +398,56 @@ struct OctagonView: View {
                         let rect = CGRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2)
                         let p = Path(ellipseIn: rect)
                         ctx.fill(p, with: .color(dotFill[z].opacity(dotOpacity)))
-                        if pulse > 0.04 {
-                            ctx.drawLayer { layer in
-                                layer.addFilter(.shadow(color: dotFill[z].opacity(0.85),
-                                                        radius: 4 + 12 * pulse))
-                                layer.fill(p, with: .color(dotFill[z]))
-                            }
-                        }
                     }
                 }
-
-                // Center FEET transducer (rest 50% so it doesn't dominate)
                 let feetRMS = snapshot.zoneRMS(4)
                 let feetPulse = min(1.0, CGFloat(feetRMS) * 4.0)
                 let feetR: CGFloat = 22 * (1 + feetPulse * 0.5)
                 let feetRect = CGRect(x: -feetR, y: -feetR, width: feetR * 2, height: feetR * 2)
-                let feetPath = Path(ellipseIn: feetRect)
-                let feetOpacity = 0.50 + Double(feetPulse) * 0.50
-                ctx.fill(feetPath, with: .color(Color.white.opacity(feetOpacity)))
-                if feetPulse > 0.04 {
-                    ctx.drawLayer { layer in
-                        layer.addFilter(.shadow(color: .white.opacity(0.85),
-                                                radius: 6 + 16 * feetPulse))
-                        layer.fill(feetPath, with: .color(.white))
-                    }
-                }
+                ctx.fill(Path(ellipseIn: feetRect),
+                         with: .color(Color.white.opacity(0.50 + Double(feetPulse) * 0.50)))
 
-                // Wave ripples — when any zone has high pulse, expand a ring outward.
-                let t = context.date.timeIntervalSinceReferenceDate
-                for z in 0..<5 {
-                    let rms = snapshot.zoneRMS(z)
-                    if rms < 0.05 { continue }
-                    let phase = (t * 0.9 + Double(z) * 0.2).truncatingRemainder(dividingBy: 1.0)
-                    let baseR = radii[min(z, 3)]
-                    let r = baseR + CGFloat(phase) * 80
-                    let alpha = (1 - phase) * Double(rms) * 1.2
-                    let color = zoneColors[z].opacity(alpha)
-                    ctx.stroke(octagonPath(radius: r), with: .color(color),
-                               lineWidth: 1)
+                // 3. Pond ripples — animated octagons sweeping through space.
+                //    Direction is preset-driven. Audio level modulates intensity.
+                let ringsCount = 3
+                let cycle = preset.rippleCycle
+                let center: CGFloat = radii[4]
+                let edge: CGFloat = radii[0]
+                let span = edge - center
+                for ringIdx in 0..<ringsCount {
+                    // Each "ring" is a phase-offset ripple.
+                    let phaseOffset = Double(ringIdx) / Double(ringsCount)
+                    var phase = ((t / cycle) + phaseOffset).truncatingRemainder(dividingBy: 1.0)
+                    if phase < 0 { phase += 1 }
+
+                    let r: CGFloat
+                    let alphaBase: Double
+                    switch preset.rippleDirection {
+                    case .outward:
+                        r = center + span * CGFloat(phase)
+                        alphaBase = (1 - phase) * 0.85
+                    case .inward:
+                        r = edge - span * CGFloat(phase)
+                        alphaBase = (1 - phase) * 0.85
+                    case .bouncing:
+                        let p2 = phase < 0.5 ? phase * 2 : (1 - phase) * 2
+                        r = center + span * CGFloat(p2)
+                        alphaBase = sin(phase * .pi) * 0.85
+                    case .pulse:
+                        // Concentric pulse — multiple radii lit simultaneously.
+                        let p2 = sin(phase * 2 * .pi)
+                        r = center + span * CGFloat(0.5 + Double(p2) * 0.4)
+                        alphaBase = (1 - abs(Double(p2))) * 0.55
+                    }
+                    let alpha = alphaBase * (0.30 + avgLevel * 0.70)
+                    let lineWidth: CGFloat = 1.4 + CGFloat(avgLevel) * 1.6
+                    let color = Color.white.opacity(alpha)
+                    ctx.stroke(octagonPath(radius: r * breathe), with: .color(color),
+                               lineWidth: lineWidth)
                 }
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .overlay(
-            GeometryReader { geo in
-                let s = min(geo.size.width, geo.size.height)
-                ZStack {
-                    ForEach(0..<5, id: \.self) { z in
-                        let outer = radii[z] * s / 760
-                        let inner = (z < 4 ? radii[z + 1] : 0) * s / 760
-                        Color.clear
-                            .contentShape(ZoneShape(outerRadius: outer, innerRadius: inner))
-                            .onHover { inside in onHoverRing(inside ? z : nil) }
-                            .onTapGesture { onSelectRing(z) }
-                    }
-                }
-                .frame(width: s, height: s)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        )
     }
 
     private func octagonPath(radius: CGFloat) -> Path {
@@ -730,154 +469,85 @@ struct OctagonView: View {
     }
 }
 
-// Hit-testing shape for one octagonal ring band (outer minus inner)
-struct ZoneShape: Shape {
-    var outerRadius: CGFloat
-    var innerRadius: CGFloat
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let cx = rect.midX, cy = rect.midY
-        let angOffset = -CGFloat.pi / 2 - CGFloat.pi / CGFloat(Design.octVertices)
-        for i in 0..<Design.octVertices {
-            let a = angOffset + CGFloat(i) * (2 * .pi / CGFloat(Design.octVertices))
-            let pt = CGPoint(x: cx + cos(a) * outerRadius, y: cy + sin(a) * outerRadius)
-            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-        }
-        p.closeSubpath()
-        if innerRadius > 0 {
-            for i in 0..<Design.octVertices {
-                let a = angOffset + CGFloat(i) * (2 * .pi / CGFloat(Design.octVertices))
-                let pt = CGPoint(x: cx + cos(a) * innerRadius, y: cy + sin(a) * innerRadius)
-                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-            }
-            p.closeSubpath()
-        }
-        return p
-    }
-}
+// MARK: - Detail rail (per-zone power-user controls — hidden by default)
 
-// MARK: - ChannelStrip
-
-struct ChannelStrip: View {
+struct DetailRail: View {
     @EnvironmentObject var appState: AppState
-    let zone: Int
     let snapshot: MeterStore.Snapshot
-    let selected: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
-            // Ring color stripe
-            Capsule()
-                .fill(Design.zoneColors[zone])
-                .frame(height: selected ? 4 : 3)
-
-            // Name (sentence case)
-            Text(Design.zoneNames[zone])
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Design.labelPrimary)
+        HStack(spacing: 12) {
+            ForEach(0..<5, id: \.self) { z in
+                VStack(spacing: 8) {
+                    Capsule().fill(Design.zoneColors[z]).frame(width: 32, height: 3)
+                    Text(Design.zoneNames[z])
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Design.labelPrimary)
+                    HStack(spacing: 6) {
+                        meterBar(for: z).frame(width: 4)
+                        VerticalSlider(value: Binding(
+                            get: { Double(appState.zoneGains[z]) },
+                            set: { appState.setZoneGain(z, Float($0)) }
+                        ), in: 0...1)
+                        .frame(width: 22)
+                    }
+                    .frame(height: 110)
+                    HStack(spacing: 4) {
+                        smallPill("M", active: appState.zoneMutes[z],
+                                  on: Design.systemRed.opacity(0.85)) { appState.toggleZoneMute(z) }
+                        smallPill("ø", active: appState.zonePolarity[z],
+                                  on: Design.systemYellow.opacity(0.92)) { appState.toggleZonePolarity(z) }
+                    }
+                }
                 .frame(maxWidth: .infinity)
-
-            // Channel + freq subtitle
-            Text(channelSubtitle)
-                .font(.system(size: 10))
-                .foregroundStyle(Design.labelTertiary)
-                .frame(maxWidth: .infinity)
-
-            // Vertical fader + meter — fixed-ish height
-            HStack(spacing: 10) {
-                meter.frame(width: 6)
-                fader.frame(width: 28)
             }
-            .frame(minHeight: 180, idealHeight: 220, maxHeight: 240)
-
-            HStack {
-                Text("vol").font(.system(size: 10)).foregroundStyle(Design.labelTertiary)
-                Spacer()
-                Text(String(format: "%.0f", appState.zoneGains[zone] * 100))
-                    .font(.system(size: 11)).monospacedDigit()
-                    .foregroundStyle(Design.labelPrimary)
-            }
-
-            HStack {
-                Text("trim").font(.system(size: 10)).foregroundStyle(Design.labelTertiary)
-                Spacer()
-                Text(String(format: "%+.1f dB", appState.zoneTrims[zone]))
-                    .font(.system(size: 10)).monospacedDigit()
-                    .foregroundStyle(Design.labelSecondary)
-            }
-
-            HStack(spacing: 4) {
-                pillButton("M", active: appState.zoneMutes[zone],
-                           activeColor: Design.systemRed.opacity(0.85),
-                           activeFG: .white) {
-                    appState.toggleZoneMute(zone)
-                }
-                pillButton("ø", active: appState.zonePolarity[zone],
-                           activeColor: Design.systemYellow.opacity(0.92),
-                           activeFG: .black) {
-                    appState.toggleZonePolarity(zone)
-                }
-            }
-
-            Button(action: {
-                let prev = appState.zoneGains[zone]
-                appState.setZoneGain(zone, 1.0)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    appState.setZoneGain(zone, prev)
-                }
-            }) {
-                Text("Play")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .foregroundStyle(Design.labelPrimary)
-                    .background(RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.white.opacity(0.08)))
-            }
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 8).padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(selected ? Color.white.opacity(0.05) : Color.clear)
-        )
+        .padding(.horizontal, 28)
+        .padding(.vertical, 14)
     }
 
-    private var channelSubtitle: String {
-        let ranges = ["≥ 2.5k Hz", "700 – 2.5k", "220 – 700", "90 – 220", "≤ 90 Hz"]
-        return "Ch \(zone + 1) · \(ranges[zone])"
-    }
-
-    private var fader: some View {
-        VerticalSlider(value: Binding(
-            get: { Double(appState.zoneGains[zone]) },
-            set: { appState.setZoneGain(zone, Float($0)) }
-        ), in: 0...1)
-    }
-
-    private var meter: some View {
+    private func meterBar(for z: Int) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
                 Capsule().fill(Color.white.opacity(0.06))
-                let lvl = max(0, min(1, CGFloat(snapshot.zoneRMS(zone)) * 4))
+                let lvl = max(0, min(1, CGFloat(snapshot.zoneRMS(z)) * 4))
                 Capsule()
-                    .fill(Design.zoneColors[zone].opacity(0.85))
+                    .fill(Design.zoneColors[z].opacity(0.85))
                     .frame(height: geo.size.height * lvl)
             }
         }
     }
 
     @ViewBuilder
-    private func pillButton(_ label: String, active: Bool, activeColor: Color, activeFG: Color,
-                            action: @escaping () -> Void) -> some View {
+    private func smallPill(_ s: String, active: Bool, on color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label)
-                .font(.system(size: 11, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .foregroundStyle(active ? activeFG : Design.labelSecondary)
-                .background(Capsule().fill(active ? activeColor : Color.white.opacity(0.06)))
+            Text(s)
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 26, height: 22)
+                .foregroundStyle(active ? .white : Design.labelSecondary)
+                .background(Capsule().fill(active ? color : Color.white.opacity(0.06)))
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - MeterRefresh (60 Hz tick)
+
+struct MeterRefresh: ViewModifier {
+    let meterStore: MeterStore
+    let analyzer: SourceAnalyzer
+    @Binding var meterSnap: MeterStore.Snapshot
+    @Binding var sourceSnap: SourceAnalyzer.Snapshot
+    @State private var timer: Timer?
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                timer = Timer.scheduledTimer(withTimeInterval: 1.0/60.0, repeats: true) { _ in
+                    meterSnap = meterStore.snapshot()
+                    meterStore.decayPeaks()
+                    sourceSnap = analyzer.snapshot()
+                }
+            }
+            .onDisappear { timer?.invalidate(); timer = nil }
     }
 }

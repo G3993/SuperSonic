@@ -53,8 +53,33 @@ cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Ad-hoc sign so macOS lets us launch it locally without notarization.
-codesign --force --sign - --timestamp=none "${APP_DIR}" >/dev/null 2>&1 || true
+# --- Code signing ---
+# We sign with a STABLE local identity (your self-signed "Easel Dev" cert in
+# the login keychain) so macOS TCC remembers our Screen Recording permission
+# across rebuilds. Ad-hoc signing (`-`) generates a new code-signature hash
+# every build, which causes TCC to forget the grant and re-prompt on every
+# launch. With a stable identity, you grant once and it sticks.
+#
+# Pick the first available code-signing identity by name. Falls back to ad-hoc
+# only if no named identity exists.
+SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+                  | awk -F'"' '/"[^"]+"/ {print $2; exit}')"
+
+if [ -n "${SIGN_IDENTITY}" ]; then
+  echo "Signing as: ${SIGN_IDENTITY}"
+  codesign --force --deep --sign "${SIGN_IDENTITY}" \
+           --identifier "dev.soundtemple.${APP_NAME}" \
+           --timestamp=none \
+           --options runtime \
+           "${APP_DIR}" >/dev/null 2>&1 || \
+  codesign --force --deep --sign "${SIGN_IDENTITY}" \
+           --identifier "dev.soundtemple.${APP_NAME}" \
+           --timestamp=none \
+           "${APP_DIR}"
+else
+  echo "No code-signing identity found — falling back to ad-hoc (TCC will re-prompt on every rebuild)"
+  codesign --force --sign - --timestamp=none "${APP_DIR}"
+fi
 
 echo "Wrapped ${APP_DIR}"
 echo "Launch with: open ${APP_DIR}"

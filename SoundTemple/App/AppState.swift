@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import Combine
+import AppKit
 
 @MainActor
 public final class AppState: ObservableObject {
@@ -33,6 +34,24 @@ public final class AppState: ObservableObject {
     @Published public var requestOpenFile: Bool = false
     @Published public var statusMessage: String = "Idle"
 
+    /// True when ScreenCaptureKit denied us — shows the inline grant card.
+    @Published public var needsScreenRecording: Bool = false
+
+    /// Whether the user wants to see the power-user controls (per-zone strips).
+    @Published public var showDetails: Bool = false
+
+    /// Active session preset. Setting it applies the preset's zone gain curve
+    /// to the engine on the next render quantum.
+    @Published public var preset: SessionPreset = .calm {
+        didSet { applyPreset(preset) }
+    }
+
+    /// Single intensity (0..1) — replaces 5 vertical faders for the kiosk UX.
+    /// Multiplies into masterGain.
+    @Published public var intensity: Float = 0.85 {
+        didSet { setMasterGain(intensity) }
+    }
+
     /// Current meter snapshot, refreshed at 60 Hz by ContentView's TimelineView.
     @Published public var lastSnapshot: MeterStore.Snapshot = MeterStore().snapshot()
 
@@ -41,12 +60,58 @@ public final class AppState: ObservableObject {
 
     public init() {
         refreshDevices()
-        // Debug: launch with --auto-test-tone to start the test tone immediately,
-        // useful for screenshot/UX iteration without granting Screen Recording.
+        applyPreset(preset)
+
+        // --auto-test-tone: instant test tone, useful for screenshot iteration
         if ProcessInfo.processInfo.arguments.contains("--auto-test-tone") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 self?.playTestTone()
             }
+            return
+        }
+
+        // Default behavior: try to start system-audio capture immediately
+        // ("Spotify is already playing — just listen and route"). Falls back
+        // to the empty state with a Grant Access card if TCC denies.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.autoStartListening()
+        }
+    }
+
+    /// Single-shot auto-listen: try system audio if permission is granted, else
+    /// surface the grant card. Doesn't request permission proactively (we want
+    /// the OS prompt to come from a clear user action, not surprise on launch).
+    public func autoStartListening() {
+        if SystemAudioCaptureSource.hasScreenRecordingPermission() {
+            playSystemAudio()
+        } else {
+            needsScreenRecording = true
+        }
+    }
+
+    public func openSystemSettingsForScreenRecording() {
+        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        if let url { NSWorkspace.shared.open(url) }
+    }
+
+    public func requestScreenRecordingThenListen() {
+        _ = SystemAudioCaptureSource.requestScreenRecordingPermission()
+        // Give the system a beat to register the prompt result, then retry.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self = self else { return }
+            if SystemAudioCaptureSource.hasScreenRecordingPermission() {
+                self.needsScreenRecording = false
+                self.playSystemAudio()
+            } else {
+                self.openSystemSettingsForScreenRecording()
+            }
+        }
+    }
+
+    private func applyPreset(_ p: SessionPreset) {
+        let curve = p.zoneGains
+        for z in 0..<5 {
+            setZoneGain(z, curve[z])
         }
     }
 
