@@ -38,7 +38,7 @@ public final class AppState: ObservableObject {
     @Published public var needsScreenRecording: Bool = false
 
     /// Whether the user wants to see the power-user controls (per-zone strips).
-    @Published public var showDetails: Bool = false
+    @Published public var showDetails: Bool = true
 
     /// Active session preset. Setting it applies the preset's zone gain curve
     /// to the engine on the next render quantum.

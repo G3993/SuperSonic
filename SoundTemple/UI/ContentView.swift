@@ -6,12 +6,14 @@ import AppKit
 
 enum Design {
     static let zoneNames = ["Head", "Heart", "Belly", "Root", "Feet"]
+    // Monochrome grayscale — exact match to prototype-v1.html
+    // Head #f0f0f0 → Heart #b8b8b8 → Belly #7a7a7a → Root #3a3a3a → Feet #0d0d0d
     static let zoneColors: [Color] = [
-        Color(white: 0.94),  // Head — outermost
-        Color(white: 0.76),  // Heart
-        Color(white: 0.56),  // Belly
-        Color(white: 0.32),  // Root
-        Color(white: 0.10),  // Feet — center, deepest
+        Color(white: 0.941),  // Head  #f0f0f0
+        Color(white: 0.722),  // Heart #b8b8b8
+        Color(white: 0.478),  // Belly #7a7a7a
+        Color(white: 0.227),  // Root  #3a3a3a
+        Color(white: 0.051),  // Feet  #0d0d0d
     ]
 
     // Equal-width 5 rings
@@ -230,21 +232,22 @@ public struct ContentView: View {
 
     @ViewBuilder
     private var intensityRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             Image(systemName: "speaker.wave.1")
-                .font(.system(size: 11))
+                .font(.system(size: 10))
                 .foregroundStyle(Design.labelTertiary)
             Slider(value: Binding(
                 get: { Double(appState.intensity) },
                 set: { appState.intensity = Float($0) }
             ), in: 0...1)
-            .controlSize(.regular)
+            .controlSize(.small)
+            .frame(width: 240)
             Image(systemName: "speaker.wave.3.fill")
-                .font(.system(size: 11))
+                .font(.system(size: 10))
                 .foregroundStyle(Design.labelSecondary)
         }
-        .padding(.horizontal, 60)
-        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 22)
     }
 }
 
@@ -331,6 +334,22 @@ struct GrantAccessCard: View {
     }
 }
 
+// MARK: - Envelope follower (ADSR-shaped pulse)
+// Reference type so its mutable state survives across SwiftUI re-renders
+// without tripping value-type COW. One instance per PondView lifetime.
+final class EnvelopeFollower {
+    var values: [Double] = Array(repeating: 0, count: 5)
+    func tick(targets: [Float], attackK: Double, releaseK: Double) -> [Double] {
+        for z in 0..<min(5, targets.count) {
+            let target = Double(targets[z])
+            let cur = values[z]
+            let k = target > cur ? attackK : releaseK
+            values[z] = cur + (target - cur) * k
+        }
+        return values
+    }
+}
+
 // MARK: - PondView — the centerpiece
 
 struct PondView: View {
@@ -339,6 +358,7 @@ struct PondView: View {
 
     private let radii = Design.octRadii
     private let zoneColors = Design.zoneColors
+    @State private var envelope = EnvelopeFollower()
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
@@ -348,17 +368,25 @@ struct PondView: View {
                 let t = context.date.timeIntervalSinceReferenceDate
                 let breathe = 1 + sin(t * 0.7) * 0.006
 
-                // Aggregate audio level (used to drive ripple intensity).
-                var totalRMS: Double = 0
-                for z in 0..<5 { totalRMS += Double(snapshot.zoneRMS(z)) }
-                let avgLevel = min(1.0, totalRMS * 1.2)
+                // ---- Envelope-smooth per-zone audio level ----
+                // Raw RMS jitters; ADSR-shaped envelope makes the rings BREATHE.
+                // Each preset defines its own attack/release coefficients.
+                let env = preset.envelope
+                let rawTargets: [Float] = (0..<5).map {
+                    min(1.0, Float(snapshot.zoneRMS($0)) * 4.0)
+                }
+                let smoothed = envelope.tick(targets: rawTargets,
+                                             attackK: env.attackK,
+                                             releaseK: env.releaseK)
+
+                // Aggregate level (used to drive ripple intensity)
+                let avgLevel = min(1.0, smoothed.reduce(0, +) / 4.0)
 
                 // 1. Concentric ring bands at low resting opacity.
                 for z in 0..<5 {
                     let outer = radii[z]
                     let inner = z < 4 ? radii[z + 1] : 0
-                    let rms = snapshot.zoneRMS(z)
-                    let pulse = min(1.0, CGFloat(rms) * 4.0)
+                    let pulse = CGFloat(smoothed[z])
                     let baseOpacity: Double = 0.22
                     let opacity = baseOpacity + Double(pulse) * (1 - baseOpacity)
                     let baseColor = zoneColors[z]
@@ -386,8 +414,7 @@ struct PondView: View {
                     let outer = radii[z]
                     let inner = radii[z + 1]
                     let rMid = ((outer + inner) / 2) * Design.apothem
-                    let rms = snapshot.zoneRMS(z)
-                    let pulse = min(1.0, CGFloat(rms) * 4.0)
+                    let pulse = CGFloat(smoothed[z])
                     let scale = 1 + pulse * 0.7
                     let dotR: CGFloat = 11 * scale
                     let dotOpacity: Double = 0.42 + Double(pulse) * 0.58
@@ -400,8 +427,7 @@ struct PondView: View {
                         ctx.fill(p, with: .color(dotFill[z].opacity(dotOpacity)))
                     }
                 }
-                let feetRMS = snapshot.zoneRMS(4)
-                let feetPulse = min(1.0, CGFloat(feetRMS) * 4.0)
+                let feetPulse = CGFloat(smoothed[4])
                 let feetR: CGFloat = 22 * (1 + feetPulse * 0.5)
                 let feetRect = CGRect(x: -feetR, y: -feetR, width: feetR * 2, height: feetR * 2)
                 ctx.fill(Path(ellipseIn: feetRect),

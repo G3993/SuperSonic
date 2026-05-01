@@ -66,6 +66,18 @@ public enum SessionPreset: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Visual envelope shape (per-frame coefficients, 60 Hz tick).
+    /// Each tick: env += (target - env) * (target > env ? attackK : releaseK).
+    /// Higher coefficient = faster.
+    public var envelope: (attackK: Double, releaseK: Double) {
+        switch self {
+        case .calm:        return (0.18, 0.025)   // slow bloom, slow fade — breathing
+        case .acoustic:    return (0.40, 0.08)    // pluck shape — quick, warm tail
+        case .electronic:  return (0.70, 0.20)    // punchy attack, tight release — kick
+        case .brainwave:   return (0.10, 0.018)   // dreamy long arc, drone-like
+        }
+    }
+
     /// SF Symbol for the chip.
     public var icon: String {
         switch self {
