@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Sound Bed Controller — v1</title>
+<title>SoundTemple</title>
 <style>
   :root {
     /* Apple HIG dark surfaces */
@@ -21,12 +21,12 @@
 
     --accent: #ffffff;
 
-    /* ring shades — grayscale, body-down gradient */
-    --c-head:  #f0f0f0;
-    --c-heart: #b8b8b8;
-    --c-belly: #7a7a7a;
-    --c-butt:  #3a3a3a;
-    --c-feet:  #0d0d0d;
+    /* ring shades — body-down gradient, faint outer → bright center */
+    --c-head:  rgba(255, 255, 255, 0.10);
+    --c-heart: rgba(255, 255, 255, 0.20);
+    --c-belly: rgba(255, 255, 255, 0.30);
+    --c-butt:  rgba(255, 255, 255, 0.40);
+    --c-feet:  rgba(255, 255, 255, 0.50);
 
     --transducer-active: #ffffff;
 
@@ -62,103 +62,389 @@
 
   /* ---------- top bar ---------- */
   .topbar {
-    display: flex; align-items: center; gap: 16px;
-    padding: 0 20px;
-    height: 52px;
-    background: rgba(20, 20, 22, 0.72);
+    display: flex; align-items: center;
+    padding: 0 24px;
+    height: 48px;
+    background: rgba(0, 0, 0, 0.55);
     backdrop-filter: saturate(180%) blur(28px);
     -webkit-backdrop-filter: saturate(180%) blur(28px);
     border-bottom: 1px solid var(--hairline);
   }
   .brand {
-    font-weight: 600; letter-spacing: -0.01em;
-    font-size: 14px; color: var(--label);
-    display: flex; align-items: center; gap: 10px;
-  }
-  .brand .dot {
-    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 12px rgba(255,255,255,0.6);
-  }
-  .brand small { color: var(--label-2); font-weight: 400; margin-left: 4px; }
-
-  .midi-status {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 6px 12px; border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    font-size: 12px; color: var(--label-2);
-    transition: color 200ms var(--ease);
-  }
-  .midi-status .pulse {
-    width: 6px; height: 6px; border-radius: 50%;
-    background: rgba(255,255,255,0.3);
-    transition: background 200ms var(--ease), box-shadow 200ms var(--ease);
-  }
-  .midi-status.connected { color: var(--label); }
-  .midi-status.connected .pulse {
-    background: #34c759; /* Apple system green */
-    box-shadow: 0 0 8px #34c759;
-  }
-  .midi-device-select {
-    background: var(--surface-2); color: var(--label);
-    border: none; border-radius: var(--radius-pill);
-    padding: 7px 12px; font: inherit; font-size: 12px;
-    appearance: none; -webkit-appearance: none;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    cursor: pointer;
-    transition: background 160ms var(--ease);
-  }
-  .midi-device-select:hover { background: var(--surface-3); }
-
-  #audio-toggle {
-    background: rgba(255,255,255,0.06);
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    font-size: 13px;
     color: var(--label);
+  }
+  .brand-logo {
+    width: 28px; height: 28px;
+    flex-shrink: 0;
+    display: block;
+  }
+
+  /* Hidden — kept in DOM for JS state but not shown */
+  .midi-status { display: none; }
+
+  .midi-device-select {
+    background: transparent;
+    color: var(--label-2);
+    border: none;
+    padding: 4px 8px;
+    font: inherit; font-size: 12px;
+    appearance: none; -webkit-appearance: none;
+    cursor: pointer;
+    transition: color 160ms var(--ease);
+  }
+  .midi-device-select:hover { color: var(--label); }
+  .midi-device-select option { background: #1a1a1d; color: var(--label); }
+
+  .output-group {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--label-2);
+    transition: color 160ms var(--ease);
+  }
+  .output-group:hover { color: var(--label); }
+  .audio-lines {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+    color: inherit;
+  }
+  .audio-lines .al-bar {
+    display: inline-block;
+    width: 2px;
+    background: currentColor;
+    border-radius: 1px;
+    transform-origin: center;
+    animation: al-pulse 0.9s ease-in-out infinite;
+  }
+  .audio-lines .al-bar:nth-child(1) { height: 5px;  animation-delay: 0.00s; }
+  .audio-lines .al-bar:nth-child(2) { height: 11px; animation-delay: 0.10s; }
+  .audio-lines .al-bar:nth-child(3) { height: 16px; animation-delay: 0.20s; }
+  .audio-lines .al-bar:nth-child(4) { height: 11px; animation-delay: 0.30s; }
+  .audio-lines .al-bar:nth-child(5) { height: 6px;  animation-delay: 0.40s; }
+  .output-group:hover .audio-lines .al-bar { animation-duration: 0.55s; }
+  @keyframes al-pulse {
+    0%, 100% { transform: scaleY(0.45); opacity: 0.7; }
+    50%      { transform: scaleY(1.10); opacity: 1; }
+  }
+
+  /* ---------- Audio on/off pill ---------- */
+  .audio-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 11px 5px 9px;
     border-radius: var(--radius-pill);
-    padding: 7px 14px; font-size: 12px; font-weight: 500;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(255,255,255,0.08);
+    color: var(--label-2);
+    font-size: 11px; font-weight: 500;
+    letter-spacing: 0.01em;
+    cursor: pointer;
     transition: background 160ms var(--ease), color 160ms var(--ease);
   }
-  #audio-toggle:hover { background: rgba(255,255,255,0.10); }
+  .audio-pill-viz {
+    position: absolute;
+    top: 6px;
+    right: 7px;
+    z-index: 2;
+    padding: 3px 9px 3px 8px;
+    font-size: 10px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .audio-pill-viz .audio-dot { width: 6px; height: 6px; }
+  .audio-pill:hover { background: rgba(255,255,255,0.10); color: var(--label); }
+  .audio-pill.on { color: var(--label); background: rgba(52,199,89,0.16); }
+  .audio-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.3);
+    transition: background 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .audio-pill.on .audio-dot {
+    background: #34c759;
+    box-shadow: 0 0 8px #34c759;
+  }
 
   .spacer { flex: 1; }
 
+  .transport {
+    display: inline-flex; align-items: center; gap: 2px;
+    margin: 0 6px 0 6px;
+    padding: 0 4px;
+  }
+  .transport .tbtn {
+    width: 28px; height: 28px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--label-2);
+    font-size: 14px;
+    line-height: 1;
+    transition: background 140ms var(--ease), color 140ms var(--ease);
+  }
+  .transport .tbtn:hover { background: rgba(255,255,255,0.08); color: var(--label); }
+  .transport .tbtn.play {
+    width: 30px; height: 30px;
+    background: rgba(255,255,255,0.95);
+    color: #000;
+    font-size: 12px;
+    padding-left: 1px;
+  }
+  .transport .tbtn.play:hover { background: #fff; }
+  .transport .tbtn.active { color: var(--label); background: rgba(255,255,255,0.10); }
+
   .master {
-    display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center; gap: 10px;
+    margin-left: 16px;
   }
-  .master label {
-    font-size: 12px; color: var(--label-2);
-  }
+  .master label { display: none; }
   .master input[type=range] {
-    width: 140px; accent-color: var(--accent);
+    width: 110px;
+    accent-color: var(--accent);
+    height: 14px;
   }
   .master .value {
-    min-width: 28px; text-align: right;
+    min-width: 22px; text-align: right;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
-    color: var(--label-2); font-size: 12px;
+    color: var(--label-3); font-size: 11px;
   }
 
   /* ---------- main layout ---------- */
   .main {
     display: grid;
     grid-template-columns: 1fr 540px;
-    height: calc(100vh - 52px);
+    height: 100vh;
+    min-height: 0;
+    gap: 12px;
+    padding: 12px 12px 12px 0;
   }
   .stage {
-    display: flex; align-items: center; justify-content: center;
-    padding: 48px;
+    display: grid;
+    place-items: center;
+    padding: 0 0 88px; /* reserve space for the floating controls pill */
     position: relative;
   }
-  .stage svg { width: 100%; max-width: 760px; max-height: 100%; height: auto; }
+  .stage svg {
+    width: min(680px, calc(100% - 96px));
+    aspect-ratio: 1 / 1;
+    max-height: calc(100% - 40px);
+    height: auto;
+    display: block;
+  }
+
+  /* ---------- under-octagon controls bar ---------- */
+  .stage-controls {
+    position: absolute;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 16px;
+    background: rgba(28, 28, 30, 0.78);
+    backdrop-filter: saturate(180%) blur(40px);
+    -webkit-backdrop-filter: saturate(180%) blur(40px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: var(--radius-pill);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.05) inset,
+      0 16px 40px rgba(0,0,0,0.55);
+    z-index: 5;
+  }
+  .stage-controls .output-group { padding: 0 4px; }
+  .stage-controls .transport { margin: 0; padding: 0; }
+  .stage-controls .master { margin: 0; }
 
   .legend {
     position: absolute; bottom: 24px; left: 24px;
     display: flex; flex-direction: column; gap: 8px;
     font-size: 12px; color: var(--label-3);
+  }
+
+  /* ---------- vibration preset chips (rail) ---------- */
+  .presets {
+    display: flex;
+    gap: 2px;
+    margin: 16px 12px 10px;
+    padding: 3px;
+    background: rgba(255,255,255,0.04);
+    border-radius: var(--radius-pill);
+  }
+  .preset-chip {
+    flex: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 6px 8px;
+    border-radius: var(--radius-pill);
+    color: var(--label-3);
+    font-size: 11px; font-weight: 500;
+    letter-spacing: 0.01em;
+    transition: background 140ms var(--ease), color 140ms var(--ease);
+    user-select: none;
+    cursor: pointer;
+  }
+  .preset-chip:hover { color: var(--label); }
+  .preset-chip.active {
+    background: rgba(255,255,255,0.12);
+    color: var(--label);
+  }
+  .preset-chip .pdot { display: none; }
+
+  /* ---------- floating music player (top) ---------- */
+  .player {
+    position: absolute;
+    left: 50%;
+    top: 16px;
+    transform: translateX(-50%);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    column-gap: 14px;
+    padding: 10px 14px 10px 12px;
+    background: rgba(28, 28, 30, 0.78);
+    backdrop-filter: saturate(180%) blur(40px);
+    -webkit-backdrop-filter: saturate(180%) blur(40px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: var(--radius-pill);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.05) inset,
+      0 16px 40px rgba(0,0,0,0.55),
+      0 2px 8px rgba(0,0,0,0.4);
+    min-width: 360px;
+    max-width: 440px;
+    z-index: 5;
+  }
+  .player .art {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    justify-self: end;
+    background:
+      radial-gradient(120% 80% at 30% 20%, #5a5a64, #1a1a1d 70%),
+      #1a1a1d;
+    box-shadow: 0 0 0 0.5px rgba(255,255,255,0.08), 0 4px 10px rgba(0,0,0,0.5);
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+  }
+  .player .art::after {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.18), transparent 55%);
+  }
+  .player .meta {
+    min-width: 0;
+    justify-self: start;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .player .track-row {
+    display: flex; align-items: center; gap: 6px;
+    cursor: pointer;
+  }
+  .player .track {
+    font-size: 12.5px; font-weight: 600;
+    color: var(--label);
+    letter-spacing: -0.005em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .player .chev {
+    width: 10px; height: 6px;
+    flex-shrink: 0;
+    color: var(--label-3);
+    transition: color 160ms var(--ease), transform 200ms var(--ease);
+  }
+  .player .track-row:hover .chev,
+  .player .track-row:hover .track { color: var(--label); }
+  .player.menu-open .chev { transform: rotate(180deg); color: var(--label); }
+  .player .artist {
+    font-size: 11px; color: var(--label-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .player .controls {
+    display: flex; align-items: center; gap: 4px;
+    flex-shrink: 0;
+  }
+  .player .pbtn {
+    width: 28px; height: 28px;
+    flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 50%;
+    color: var(--label);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple Symbols", sans-serif;
+    font-size: 13px;
+    line-height: 1;
+    letter-spacing: -0.05em;
+    transition: background 140ms var(--ease), color 140ms var(--ease);
+  }
+  .player .pbtn:hover { background: rgba(255,255,255,0.10); }
+  .player .pbtn.play {
+    width: 34px; height: 34px;
+    background: rgba(255,255,255,0.95);
+    color: #000;
+    font-size: 14px;
+    padding-left: 1px; /* visual centering for ▶ */
+  }
+  .player .pbtn.play:hover { background: #fff; }
+
+  .player-menu {
+    position: absolute;
+    left: 50%;
+    top: calc(16px + 56px + 8px);
+    transform: translateX(-50%) translateY(-8px);
+    min-width: 320px;
+    max-width: 440px;
+    max-height: calc(100% - 120px);
+    overflow-y: auto;
+    padding: 6px;
+    background: rgba(28, 28, 30, 0.85);
+    backdrop-filter: saturate(180%) blur(40px);
+    -webkit-backdrop-filter: saturate(180%) blur(40px);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: var(--radius-md);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.04) inset,
+      0 16px 40px rgba(0,0,0,0.55),
+      0 2px 8px rgba(0,0,0,0.4);
+    z-index: 6;
+    opacity: 0; pointer-events: none;
+    transition: opacity 160ms var(--ease), transform 200ms var(--ease);
+  }
+  .player-menu.open {
+    opacity: 1; pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+  .player-menu .item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .player-menu .item:hover { background: rgba(255,255,255,0.06); }
+  .player-menu .item.active { background: rgba(255,255,255,0.10); }
+  .player-menu .item .pm-art {
+    width: 28px; height: 28px; border-radius: 6px;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 0.5px rgba(255,255,255,0.08);
+  }
+  .player-menu .item .pm-meta {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column;
+  }
+  .player-menu .item .pm-track {
+    font-size: 12.5px; font-weight: 500; color: var(--label);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .player-menu .item .pm-artist {
+    font-size: 11px; color: var(--label-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .player-menu .item .pm-dur {
+    font-size: 11px; color: var(--label-3);
+    font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
   }
   .legend-row { display: flex; align-items: center; gap: 10px; }
   .legend-row .swatch {
@@ -166,13 +452,36 @@
     box-shadow: 0 0 0 0.5px rgba(255,255,255,0.15);
   }
 
-  /* ---------- channel strip rail ---------- */
+  /* ---------- stage brand (logo + wordmark, top-left of stage) ---------- */
+  .stage-brand {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: -0.005em;
+    color: var(--label);
+    z-index: 4;
+    pointer-events: none;
+  }
+  .stage-brand .brand-logo {
+    width: 26px; height: 26px;
+    display: block;
+  }
+
+  /* ---------- channel strip rail (floating card) ---------- */
   .rail {
-    background: rgba(20, 20, 22, 0.55);
+    background: rgba(20, 20, 22, 0.65);
     backdrop-filter: saturate(180%) blur(40px);
     -webkit-backdrop-filter: saturate(180%) blur(40px);
-    border-left: 1px solid var(--hairline);
+    border: 1px solid var(--hairline);
+    border-radius: 16px;
     display: flex; flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
   }
   .rail-header {
     padding: 16px 24px 12px;
@@ -182,46 +491,86 @@
   }
   .rail-header span:last-child { color: var(--label-3); font-weight: 400; font-size: 12px; }
 
+  /* ---------- channel visualizer ---------- */
+  .viz {
+    position: relative;
+    margin: 0 12px 10px;
+    height: 156px;
+    border-radius: var(--radius-md);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015)),
+      rgba(0,0,0,0.4);
+    border: 1px solid var(--hairline);
+    overflow: hidden;
+  }
+  .viz canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+  .viz-label {
+    position: absolute; top: 7px; left: 11px;
+    display: flex; gap: 8px; align-items: baseline;
+    pointer-events: none;
+    font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
+  }
+  .viz-track {
+    color: var(--label);
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+  }
+  .viz-meta {
+    color: var(--label-3);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+
   .strips {
     flex: 1;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 0;
     padding: 8px 12px 16px;
+    min-height: 0;
+    overflow: hidden;
   }
   .strip {
     display: flex; flex-direction: column;
-    padding: 16px 10px;
-    gap: 14px;
+    padding: 10px 8px 12px;
+    gap: 8px;
     position: relative;
+    min-height: 0;
     border-radius: var(--radius-md);
     transition: background 200ms var(--ease);
   }
   .strip + .strip::before {
-    content: ""; position: absolute; left: 0; top: 16px; bottom: 16px;
+    content: ""; position: absolute; left: 0; top: 12px; bottom: 12px;
     width: 1px; background: var(--hairline);
   }
   .strip.solo-dim { opacity: 0.32; }
   .strip .name {
-    font-weight: 600; font-size: 13px;
+    font-weight: 600; font-size: 12px;
     text-align: center; color: var(--label);
+    letter-spacing: -0.005em;
   }
   .strip .ring-color {
-    height: 3px; border-radius: 999px; opacity: 0.85;
+    height: 2px; border-radius: 999px; opacity: 0.7;
   }
   .strip .ch-num {
-    text-align: center; font-size: 11px;
+    text-align: center; font-size: 10px;
     color: var(--label-3);
     font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
+    margin-top: -4px;
   }
 
   .meter-row {
     flex: 1;
     display: grid;
-    grid-template-columns: 6px 1fr;
-    gap: 12px;
+    grid-template-columns: 4px 1fr;
+    gap: 10px;
     align-items: stretch;
-    min-height: 220px;
+    min-height: 0;
   }
   .meter {
     background: rgba(255,255,255,0.06);
@@ -240,44 +589,75 @@
   }
   .fader-wrap {
     position: relative;
-    display: flex; align-items: center; justify-content: center;
+    display: flex; align-items: stretch; justify-content: center;
   }
   .fader {
-    -webkit-appearance: slider-vertical;
-    writing-mode: bt-lr;
-    width: 24px; height: 100%;
-    accent-color: var(--accent);
+    position: relative;
+    width: 14px; height: 100%;
+    background: rgba(255,255,255,0.06);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    user-select: none;
   }
+  .fader .fader-fill {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 0%;
+    background: linear-gradient(to top,
+      rgba(255,255,255,0.55) 0%,
+      rgba(255,255,255,0.85) 70%,
+      rgba(255,255,255,1) 100%);
+    border-radius: var(--radius-pill);
+    pointer-events: none;
+  }
+  .fader .fader-thumb {
+    position: absolute;
+    left: 50%;
+    bottom: 0%;
+    width: 18px; height: 18px;
+    background: #fff;
+    border-radius: 50%;
+    transform: translate(-50%, 50%);
+    box-shadow:
+      0 0 0 0.5px rgba(0,0,0,0.2),
+      0 2px 6px rgba(0,0,0,0.4);
+    pointer-events: none;
+    transition: width 120ms var(--ease), height 120ms var(--ease);
+  }
+  .fader.active .fader-thumb,
+  .fader:hover .fader-thumb { width: 20px; height: 20px; }
 
   .strip-controls {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 4px;
   }
   .btn {
-    background: rgba(255,255,255,0.06);
-    color: var(--label-2);
+    background: transparent;
+    color: var(--label-3);
     border-radius: var(--radius-pill);
-    padding: 7px 0;
-    font-size: 11px; font-weight: 500;
+    padding: 4px 0;
+    font-size: 10px; font-weight: 500;
+    letter-spacing: 0.02em;
     text-align: center;
     transition: background 160ms var(--ease), color 160ms var(--ease);
   }
-  .btn:hover { background: rgba(255,255,255,0.10); color: var(--label); }
-  .btn.active.mute { background: rgba(255,69,58,0.85); color: white; }   /* Apple system red */
-  .btn.active.solo { background: rgba(255,214,10,0.92); color: #000; }   /* Apple system yellow */
+  .btn:hover { background: rgba(255,255,255,0.06); color: var(--label-2); }
+  .btn.active.mute { background: rgba(255,69,58,0.85); color: white; }
+  .btn.active.solo { background: rgba(255,214,10,0.92); color: #000; }
 
   .pad {
-    background: rgba(255,255,255,0.06);
-    border-radius: var(--radius-md);
-    padding: 13px 0;
+    background: rgba(255,255,255,0.04);
+    border-radius: var(--radius-sm);
+    padding: 7px 0;
     text-align: center;
-    font-size: 12px; font-weight: 500;
+    font-size: 10.5px; font-weight: 500;
+    letter-spacing: 0.02em;
     color: var(--label-2);
     transition: background 120ms var(--ease), color 120ms var(--ease), transform 120ms var(--ease);
     user-select: none;
   }
-  .pad:hover { background: rgba(255,255,255,0.10); color: var(--label); }
+  .pad:hover { background: rgba(255,255,255,0.08); color: var(--label); }
   .pad:active, .pad.hot {
     background: rgba(255,255,255,0.85);
     color: #000;
@@ -286,28 +666,59 @@
 
   .cc-row {
     display: flex; justify-content: space-between;
-    font-size: 11px; color: var(--label-3);
+    font-size: 10px;
+    line-height: 1.4;
+    color: var(--label-3);
     font-feature-settings: "tnum" 1; font-variant-numeric: tabular-nums;
   }
-  .cc-row .cc { color: var(--label); }
+  .cc-row .cc { color: var(--label-2); }
+  .cc-stack { display: flex; flex-direction: column; gap: 2px; }
 
-  /* ---------- transducer styles in svg ---------- */
+  /* ---------- transducer styles (dot + concentric ripples) ---------- */
   .transducer {
     --pulse: 0;
-    transition: stroke 80ms, stroke-width 80ms;
+    --neon: #ffffff;
     cursor: pointer;
+  }
+  .tx-dot {
+    fill: var(--neon);
     transform-origin: center;
     transform-box: fill-box;
-    transform: scale(calc(1 + var(--pulse) * 0.7));
-    filter: drop-shadow(0 0 calc(var(--pulse) * 8px) currentColor);
+    filter: drop-shadow(0 0 calc(2px + var(--pulse) * 10px) var(--neon));
+    animation: tx-breathe 2.6s infinite ease-in-out;
   }
-  .transducer:hover {
-    stroke: #ffffffaa; stroke-width: 2;
+  .tx-ripple {
+    fill: none;
+    stroke: var(--neon);
+    stroke-width: 1.2;
+    transform-origin: center;
+    transform-box: fill-box;
+    opacity: 0;
+    animation: tx-ripple 2.4s infinite ease-out;
+    pointer-events: none;
   }
-  .transducer.firing {
-    fill: var(--transducer-active) !important;
-    stroke: var(--transducer-active);
-    stroke-width: 3;
+  .tx-ripple-2 { animation-delay: 1.2s; }
+
+  .transducer:hover .tx-dot {
+    filter: drop-shadow(0 0 8px var(--neon));
+  }
+  .transducer.firing .tx-dot {
+    fill: var(--neon);
+    filter: drop-shadow(0 0 14px var(--neon)) drop-shadow(0 0 3px var(--neon));
+  }
+  .transducer.firing .tx-ripple {
+    animation-duration: 1.2s;
+    stroke-width: 1.8;
+  }
+
+  @keyframes tx-breathe {
+    0%, 100% { scale: 0.95; opacity: 0.88; }
+    50%      { scale: 1.04; opacity: 1.00; }
+  }
+  @keyframes tx-ripple {
+    0%   { scale: 1.0; opacity: 0.55; stroke-width: 1.5; }
+    80%  { opacity: 0.05; }
+    100% { scale: 2.6; opacity: 0; stroke-width: 0.4; }
   }
 
   .ring-band {
@@ -338,6 +749,13 @@
     text-transform: uppercase;
   }
   .ring-label.dark { fill: #1a1a1d; }
+
+  /* Person silhouette overlay — minimal line-art reference */
+  .person-overlay {
+    stroke: rgba(255, 255, 255, 0.55);
+    stroke-width: 4;
+    opacity: 0.85;
+  }
 
   /* selection state on strip — quiet ring color tab on top */
   .strip.selected {
@@ -393,24 +811,8 @@
 </head>
 <body>
 
-<div class="topbar">
-  <div class="brand"><span class="dot"></span>Sound Bed<small>Controller</small></div>
-  <div class="midi-status" id="midi-status">
-    <span class="pulse"></span><span id="midi-status-text">MIDI</span>
-  </div>
-  <select class="midi-device-select" id="midi-out-select">
-    <option value="">Select output…</option>
-  </select>
-
-  <button id="audio-toggle">Enable audio</button>
-
-  <div class="spacer"></div>
-
-  <div class="master">
-    <label>Master</label>
-    <input type="range" id="master-vol" min="0" max="127" value="100" />
-    <div class="value" id="master-val">100</div>
-  </div>
+<div class="midi-status" id="midi-status">
+  <span class="pulse"></span><span id="midi-status-text">MIDI</span>
 </div>
 
 <div id="layer-tooltip" class="layer-tooltip"></div>
@@ -419,21 +821,51 @@
 
   <!-- ============== LEFT: octagon stage ============== -->
   <div class="stage">
-    <svg viewBox="-360 -360 720 720" id="octagon"></svg>
-    <div class="legend">
-      <div class="legend-row"><div class="swatch" style="background:var(--c-head)"></div>Head &middot; Channel 1 &middot; 8 transducers</div>
-      <div class="legend-row"><div class="swatch" style="background:var(--c-heart)"></div>Heart &middot; Channel 2 &middot; 8 transducers</div>
-      <div class="legend-row"><div class="swatch" style="background:var(--c-belly)"></div>Belly &middot; Channel 3 &middot; 8 transducers</div>
-      <div class="legend-row"><div class="swatch" style="background:var(--c-butt)"></div>Butt &middot; Channel 4 &middot; 8 transducers</div>
-      <div class="legend-row"><div class="swatch" style="background:var(--c-feet); box-shadow:0 0 0 0.5px rgba(255,255,255,0.25)"></div>Feet &middot; Channel 5 &middot; 1 transducer</div>
+    <div class="stage-brand">
+      <img class="brand-logo" src="logo.svg?v=3" alt="" aria-hidden="true">
+      <span>SoundTemple</span>
+    </div>
+
+    <svg viewBox="0 0 1382.63 1386.13" id="octagon" preserveAspectRatio="xMidYMid meet"></svg>
+
+    <div class="stage-controls">
+      <span class="output-group">
+        <span class="audio-lines" aria-hidden="true">
+          <span class="al-bar"></span>
+          <span class="al-bar"></span>
+          <span class="al-bar"></span>
+          <span class="al-bar"></span>
+          <span class="al-bar"></span>
+        </span>
+        <select class="midi-device-select" id="midi-out-select">
+          <option value="">Output</option>
+        </select>
+      </span>
+      <div class="transport">
+        <button class="tbtn" id="btn-restart" aria-label="Restart from beginning">&#9198;</button>
+        <button class="tbtn play" id="btn-play" aria-label="Play">&#9654;</button>
+        <button class="tbtn" id="btn-stop" aria-label="Stop">&#9632;</button>
+      </div>
+      <div class="master">
+        <input type="range" id="master-vol" min="0" max="127" value="100" />
+        <div class="value" id="master-val">100</div>
+      </div>
     </div>
   </div>
 
   <!-- ============== RIGHT: channel strips ============== -->
   <div class="rail">
-    <div class="rail-header">
-      <span>Channels</span>
-      <span id="output-mode">5 mono outputs</span>
+    <div class="presets" id="presets"></div>
+    <div class="viz" id="channel-viz">
+      <canvas id="viz-canvas"></canvas>
+      <div class="viz-label">
+        <span class="viz-track">Master</span>
+        <span class="viz-meta">+ 5 zones</span>
+      </div>
+      <button id="audio-toggle" class="audio-pill audio-pill-viz" aria-pressed="false">
+        <span class="audio-dot"></span>
+        <span class="audio-label">Audio off</span>
+      </button>
     </div>
     <div class="strips" id="strips"></div>
   </div>
@@ -448,15 +880,15 @@
 // Each ring carries its own resonant frequency + noise color + decay envelope.
 // Frequencies descend body-down: head bright/airy, feet sub-bass.
 const RINGS = [
-  { id: 'head',  name: 'Head',  color: '#f0f0f0', midiCh: 1, cc: 20, note: 72, transducers: 8,
+  { id: 'head',  name: 'Head',  color: 'rgba(255,255,255,0.10)', midiCh: 1, cc: 20, note: 72, transducers: 8,
     freq: 880,  tone: 'sine',     noiseMix: 0.25, noiseLP: 6000, decay: 0.55, attack: 0.005 },
-  { id: 'heart', name: 'Heart', color: '#b8b8b8', midiCh: 2, cc: 21, note: 60, transducers: 8,
+  { id: 'heart', name: 'Heart', color: 'rgba(255,255,255,0.20)', midiCh: 2, cc: 21, note: 60, transducers: 8,
     freq: 330,  tone: 'triangle', noiseMix: 0.30, noiseLP: 3200, decay: 1.20, attack: 0.010 },
-  { id: 'belly', name: 'Belly', color: '#7a7a7a', midiCh: 3, cc: 22, note: 48, transducers: 8,
+  { id: 'belly', name: 'Belly', color: 'rgba(255,255,255,0.30)', midiCh: 3, cc: 22, note: 48, transducers: 8,
     freq: 174,  tone: 'sine',     noiseMix: 0.45, noiseLP: 1600, decay: 1.60, attack: 0.015 },
-  { id: 'butt',  name: 'Butt',  color: '#3a3a3a', midiCh: 4, cc: 23, note: 36, transducers: 8,
+  { id: 'butt',  name: 'Butt',  color: 'rgba(255,255,255,0.40)', midiCh: 4, cc: 23, note: 36, transducers: 8,
     freq: 87,   tone: 'sawtooth', noiseMix: 0.55, noiseLP: 700,  decay: 1.90, attack: 0.020 },
-  { id: 'feet',  name: 'Feet',  color: '#0d0d0d', midiCh: 5, cc: 24, note: 24, transducers: 1,
+  { id: 'feet',  name: 'Feet',  color: 'rgba(255,255,255,0.50)', midiCh: 5, cc: 24, note: 24, transducers: 1,
     freq: 41,   tone: 'sine',     noiseMix: 0.70, noiseLP: 280,  decay: 2.60, attack: 0.030 },
 ];
 
@@ -469,79 +901,100 @@ const state = {
 };
 
 /* ---------------- octagon geometry ---------------- */
-// 4 outer ring bands + black inner band + center white + center transducer
-// outer-most octagon radius = 340
-// each ring has thickness ~38 (3 rings) then black inner band ~58, then white center
-const OCT_VERTICES = 8;
-const ANG_OFFSET = -Math.PI / 2 - Math.PI / OCT_VERTICES; // flat-top octagon
-
-function octagonPath(radius) {
-  const pts = [];
-  for (let i = 0; i < OCT_VERTICES; i++) {
-    const a = ANG_OFFSET + (i * 2 * Math.PI) / OCT_VERTICES;
-    pts.push([Math.cos(a) * radius, Math.sin(a) * radius]);
-  }
-  return 'M' + pts.map(p => p.join(',')).join(' L') + ' Z';
-}
-
-function ringBandPath(rOuter, rInner) {
-  return octagonPath(rOuter) + ' ' + octagonPath(rInner);
-}
-
-const RADII = {
-  head:  { outer: 340, inner: 290 },
-  heart: { outer: 290, inner: 240 },
-  belly: { outer: 240, inner: 190 },
-  butt:  { outer: 190, inner: 110 },  // black band, thicker
-  feetBg:{ outer: 110, inner: 0   },  // white center
+// New sliced octagon: 4 rings × 8 trapezoidal slices each + central feet polygon.
+// Slice path data is from /Users/lu/Documents/SVG/octagon split.svg (viewBox 0 0 1382.63 1386.13).
+// Slices for each ring are ordered clockwise starting at top (idx 0 = top side).
+const OCT_CENTER = { x: 691.32, y: 691.43 };
+const SLICE_RADII = {
+  head:  647,   // outermost ring slice midpoint distance from center
+  heart: 554,
+  belly: 461,
+  butt:  367,
 };
-
-/* Place 8 transducers per ring at the visual center of each octagon edge.
- * For an octagon with circumradius R, edge midpoints sit at the apothem
- * distance R * cos(π/8). To center a dot between two concentric octagons
- * (outer & inner), use the apothem midpoint along the edge direction.
- */
-const APOTHEM = Math.cos(Math.PI / OCT_VERTICES); // ~0.9239
-function transducerPositionsForRing(rOuter, rInner) {
-  const rMid = ((rOuter + rInner) / 2) * APOTHEM;
-  const positions = [];
-  for (let i = 0; i < OCT_VERTICES; i++) {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / OCT_VERTICES;
-    positions.push({ x: Math.cos(a) * rMid, y: Math.sin(a) * rMid, idx: i });
-  }
-  return positions;
-}
+const SLICE_PATHS = {
+  head: [
+    'M425.02,0h532.6c7.67,0,12.88,7.79,9.94,14.88l-27.61,66.65c-1.67,4.02-5.59,6.64-9.94,6.64h-477.38c-4.35,0-8.28-2.62-9.94-6.64l-27.61-66.65c-2.93-7.08,2.27-14.88,9.94-14.88Z',
+    'M992.01,14.42l376.6,376.6c5.42,5.42,3.59,14.62-3.49,17.55l-66.65,27.61c-4.02,1.67-8.65.74-11.73-2.33L949.18,96.29c-3.08-3.08-4-7.71-2.33-11.73l27.61-66.65c2.93-7.08,12.13-8.91,17.55-3.49Z',
+    'M1382.63,425.13v532.6c0,7.67-7.79,12.88-14.88,9.94l-66.65-27.61c-4.02-1.67-6.64-5.59-6.64-9.94v-477.38c0-4.35,2.62-8.28,6.64-9.94l66.65-27.61c7.08-2.93,14.88,2.27,14.88,9.94Z',
+    'M992.27,1371.71l376.6-376.6c5.42-5.42,3.59-14.62-3.49-17.55l-66.65-27.61c-4.02-1.67-8.65-.74-11.73,2.33l-337.56,337.56c-3.08,3.08-4,7.71-2.33,11.73l27.61,66.65c2.93,7.08,12.13,8.91,17.55,3.49Z',
+    'M957.61,1386.13H425.01c-7.67,0-12.88-7.79-9.94-14.88l27.61-66.65c1.67-4.02,5.59-6.64,9.94-6.64h477.38c4.35,0,8.28,2.62,9.94,6.64l27.61,66.65c2.93,7.08-2.27,14.88-9.94,14.88Z',
+    'M390.62,1371.71L14.02,995.11c-5.42-5.42-3.59-14.62,3.49-17.55l66.65-27.61c4.02-1.67,8.65-.74,11.73,2.33l337.56,337.56c3.08,3.08,4,7.71,2.33,11.73l-27.61,66.65c-2.93,7.08-12.13,8.91-17.55,3.49Z',
+    'M0,960.99V428.4c0-7.67,7.79-12.88,14.88-9.94l66.65,27.61c4.02,1.67,6.64,5.59,6.64,9.94v477.38c0,4.35-2.62,8.28-6.64,9.94l-66.65,27.61c-7.08,2.93-14.88-2.27-14.88-9.94Z',
+    'M390.36,14.42L13.76,391.02c-5.42,5.42-3.59,14.62,3.49,17.55l66.65,27.61c4.02,1.67,8.65.74,11.73-2.33L433.19,96.29c3.08-3.08,4-7.71,2.33-11.73l-27.61-66.65c-2.93-7.08-12.13-8.91-17.55-3.49Z',
+  ],
+  heart: [
+    'M463.78,93.58h454.98c7.67,0,12.88,7.79,9.94,14.88l-27.61,66.65c-1.67,4.02-5.59,6.64-9.94,6.64h-399.76c-4.35,0-8.28-2.62-9.94-6.64l-27.61-66.65c-2.93-7.08,2.27-14.88,9.94-14.88Z',
+    'M953.25,107.99l321.72,321.72c5.42,5.42,3.59,14.62-3.49,17.55l-66.65,27.61c-4.02,1.67-8.65.74-11.73-2.33l-282.67-282.67c-3.08-3.08-4-7.71-2.33-11.73l27.61-66.65c2.93-7.08,12.13-8.91,17.55-3.49Z',
+    'M1289.06,463.89v454.98c0,7.67-7.79,12.88-14.88,9.94l-66.65-27.61c-4.02-1.67-6.64-5.59-6.64-9.94v-399.76c0-4.35,2.62-8.28,6.64-9.94l66.65-27.61c7.08-2.93,14.88,2.27,14.88,9.94Z',
+    'M953.51,1278.13l321.72-321.72c5.42-5.42,3.59-14.62-3.49-17.55l-66.65-27.61c-4.02-1.67-8.65-.74-11.73,2.33l-282.67,282.67c-3.08,3.08-4,7.71-2.33,11.73l27.61,66.65c2.93,7.08,12.13,8.91,17.55,3.49Z',
+    'M918.85,1292.55h-454.98c-7.67,0-12.88-7.79-9.94-14.88l27.61-66.65c1.67-4.02,5.59-6.64,9.94-6.64h399.76c4.35,0,8.28,2.62,9.94,6.64l27.61,66.65c2.93,7.08-2.27,14.88-9.94,14.88Z',
+    'M429.38,1278.13L107.67,956.42c-5.42-5.42-3.59-14.62,3.49-17.55l66.65-27.61c4.02-1.67,8.65-.74,11.73,2.33l282.67,282.67c3.08,3.08,4,7.71,2.33,11.73l-27.61,66.65c-2.93,7.08-12.13,8.91-17.55,3.49Z',
+    'M93.58,922.23v-454.98c0-7.67,7.79-12.88,14.88-9.94l66.65,27.61c4.02,1.67,6.64,5.59,6.64,9.94v399.76c0,4.35-2.62,8.28-6.64,9.94l-66.65,27.61c-7.08,2.93-14.88-2.27-14.88-9.94Z',
+    'M429.12,107.99L107.41,429.71c-5.42,5.42-3.59,14.62,3.49,17.55l66.65,27.61c4.02,1.67,8.65.74,11.73-2.33L471.95,189.86c3.08-3.08,4-7.71,2.33-11.73l-27.61-66.65c-2.93-7.08-12.13-8.91-17.55-3.49Z',
+  ],
+  belly: [
+    'M502.56,187.15h377.44c7.67,0,12.88,7.79,9.94,14.88l-27.61,66.65c-1.67,4.02-5.59,6.64-9.94,6.64h-322.16c-4.35,0-8.27-2.62-9.94-6.63l-27.67-66.65c-2.94-7.09,2.27-14.89,9.94-14.89Z',
+    'M914.5,201.58l266.89,266.89c5.42,5.42,3.59,14.62-3.49,17.55l-66.65,27.61c-4.02,1.67-8.65.74-11.73-2.33l-227.8-227.8c-3.08-3.08-4-7.7-2.34-11.72l27.56-66.7c2.93-7.09,12.13-8.92,17.55-3.5Z',
+    'M1195.48,502.67v377.44c0,7.67-7.79,12.88-14.88,9.94l-66.65-27.61c-4.02-1.67-6.64-5.59-6.64-9.94v-322.16c0-4.35,2.62-8.27,6.63-9.94l66.65-27.67c7.09-2.94,14.89,2.27,14.89,9.94Z',
+    'M914.76,1184.55l266.89-266.89c5.42-5.42,3.59-14.62-3.49-17.55l-66.65-27.61c-4.02-1.67-8.65-.74-11.73,2.33l-227.8,227.8c-3.08,3.08-4,7.7-2.34,11.72l27.56,66.7c2.93,7.09,12.13,8.92,17.55,3.5Z',
+    'M880.07,1198.98h-377.44c-7.67,0-12.88-7.79-9.94-14.88l27.61-66.65c1.67-4.02,5.59-6.64,9.94-6.64h322.16c4.35,0,8.27,2.62,9.94,6.63l27.67,66.65c2.94,7.09-2.27,14.89-9.94,14.89Z',
+    'M468.13,1184.55l-266.89-266.89c-5.42-5.42-3.59-14.62,3.49-17.55l66.65-27.61c4.02-1.67,8.65-.74,11.73,2.33l227.8,227.8c3.08,3.08,4,7.7,2.34,11.72l-27.56,66.7c-2.93,7.09-12.13,8.92-17.55,3.5Z',
+    'M187.15,883.46v-377.44c0-7.67,7.79-12.88,14.88-9.94l66.65,27.61c4.02,1.67,6.64,5.59,6.64,9.94v322.16c0,4.35-2.62,8.27-6.63,9.94l-66.65,27.67c-7.09,2.94-14.89-2.27-14.89-9.94Z',
+    'M467.87,201.58L200.98,468.47c-5.42,5.42-3.59,14.62,3.49,17.55l66.65,27.61c4.02,1.67,8.65.74,11.73-2.33l227.8-227.8c3.08-3.08,4-7.7,2.34-11.72l-27.56-66.7c-2.93-7.09-12.13-8.92-17.55-3.5Z',
+  ],
+  butt: [
+    'M841.27,280.73h-300.06c-7.67,0-12.88,7.79-9.94,14.88l27.61,66.65c1.67,4.02,5.59,6.64,9.94,6.64h244.84c4.35,0,8.28-2.62,9.94-6.64l27.61-66.65c2.93-7.08-2.27-14.88-9.94-14.88Z',
+    'M1087.84,507.25l-212.18-212.18c-5.42-5.42-14.62-3.59-17.55,3.49l-27.61,66.65c-1.67,4.02-.74,8.65,2.33,11.73l173.13,173.13c3.08,3.08,7.71,4,11.73,2.33l66.65-27.61c7.08-2.93,8.91-12.13,3.49-17.55Z',
+    'M1101.91,841.38v-300.06c0-7.67-7.79-12.88-14.88-9.94l-66.65,27.61c-4.02,1.67-6.64,5.59-6.64,9.94v244.84c0,4.35,2.62,8.28,6.64,9.94l66.65,27.61c7.08,2.93,14.88-2.27,14.88-9.94Z',
+    'M1088.09,878.88l-212.18,212.18c-5.42,5.42-14.62,3.59-17.55-3.49l-27.61-66.65c-1.67-4.02-.74-8.65,2.33-11.73l173.13-173.13c3.08-3.08,7.71-4,11.73-2.33l66.65,27.61c7.08,2.93,8.91,12.13,3.49,17.55Z',
+    'M541.37,1105.4h300.06c7.67,0,12.88-7.79,9.94-14.88l-27.61-66.65c-1.67-4.02-5.59-6.64-9.94-6.64h-244.84c-4.35,0-8.28,2.62-9.94,6.64l-27.61,66.65c-2.93,7.08,2.27,14.88,9.94,14.88Z',
+    'M294.8,878.88l212.18,212.18c5.42,5.42,14.62,3.59,17.55-3.49l27.61-66.65c1.67-4.02.74-8.65-2.33-11.73l-173.13-173.13c-3.08-3.08-7.71-4-11.73-2.33l-66.65,27.61c-7.08,2.93-8.91,12.13-3.49,17.55Z',
+    'M280.73,544.75v300.06c0,7.67,7.79,12.88,14.88,9.94l66.65-27.61c4.02-1.67,6.64-5.59,6.64-9.94v-244.84c0-4.35-2.62-8.28-6.64-9.94l-66.65-27.61c-7.08-2.93-14.88,2.27-14.88,9.94Z',
+    'M294.54,507.25l212.18-212.18c5.42-5.42,14.62-3.59,17.55,3.49l27.61,66.65c1.67,4.02.74,8.65-2.33,11.73l-173.13,173.13c-3.08,3.08-7.71,4-11.73,2.33l-66.65-27.61c-7.08-2.93-8.91-12.13-3.49-17.55Z',
+  ],
+};
+const FEET_POLYGON = '821.46,377.03 561.01,377.03 376.83,561.2 376.83,821.66 561.01,1005.83 821.46,1005.83 1005.64,821.66 1005.64,561.2';
 
 /* ---------------- render octagon ---------------- */
 function renderOctagon() {
   const svg = document.getElementById('octagon');
   let inner = '';
 
-  // ring bands (outer to inner) — all violet, light → dark
-  inner += `<path d="${ringBandPath(RADII.head.outer, RADII.head.inner)}" fill="${RINGS[0].color}" fill-rule="evenodd" class="ring-band" data-ring="head" style="color:${RINGS[0].color}"/>`;
-  inner += `<path d="${ringBandPath(RADII.heart.outer, RADII.heart.inner)}" fill="${RINGS[1].color}" fill-rule="evenodd" class="ring-band" data-ring="heart" style="color:${RINGS[1].color}"/>`;
-  inner += `<path d="${ringBandPath(RADII.belly.outer, RADII.belly.inner)}" fill="${RINGS[2].color}" fill-rule="evenodd" class="ring-band" data-ring="belly" style="color:${RINGS[2].color}"/>`;
-  inner += `<path d="${ringBandPath(RADII.butt.outer, RADII.butt.inner)}" fill="${RINGS[3].color}" fill-rule="evenodd" class="ring-band" data-ring="butt" style="color:${RINGS[3].color}"/>`;
-  // FEET center — deepest shade
-  inner += `<path d="${octagonPath(RADII.feetBg.outer)}" fill="${RINGS[4].color}" class="ring-band" data-ring="feet-bg" style="color:${RINGS[4].color}"/>`;
-
-  // transducer dots — high-contrast grayscale against each band
-  const ringMap = [
-    { ring: 'head',  r: RADII.head,  fillDot: '#1a1a1a' },  // black on white
-    { ring: 'heart', r: RADII.heart, fillDot: '#0d0d0d' },
-    { ring: 'belly', r: RADII.belly, fillDot: '#f0f0f0' },  // white on mid-gray
-    { ring: 'butt',  r: RADII.butt,  fillDot: '#f0f0f0' },  // white on dark
-  ];
-  for (const m of ringMap) {
-    const pts = transducerPositionsForRing(m.r.outer, m.r.inner);
-    pts.forEach(p => {
-      inner += `<circle class="transducer" data-ring="${m.ring}" data-idx="${p.idx}"
-                 cx="${p.x}" cy="${p.y}" r="11" fill="${m.fillDot}" stroke="#00000040" stroke-width="1"/>`;
+  // sliced ring bands (outer → inner): head, heart, belly, butt, then feet center
+  for (const ringId of ['head', 'heart', 'belly', 'butt']) {
+    const ringDef = RINGS.find(r => r.id === ringId);
+    SLICE_PATHS[ringId].forEach((d, i) => {
+      inner += `<path d="${d}" fill="${ringDef.color}" class="ring-band" data-ring="${ringId}" data-slice="${i}" style="color:${ringDef.color}"/>`;
     });
   }
-  // single FEET transducer at center — pure white focal point on near-black
-  inner += `<circle class="transducer" data-ring="feet" data-idx="0"
-             cx="0" cy="0" r="22" fill="#ffffff" stroke="#ffffff60" stroke-width="2"/>`;
+  // FEET center polygon — deepest shade
+  inner += `<polygon points="${FEET_POLYGON}" fill="${RINGS[4].color}" class="ring-band" data-ring="feet-bg" style="color:${RINGS[4].color}"/>`;
+
+  // transducer dots — 8 per ring at slice midpoints (apothem direction).
+  // Each <g class="transducer"> contains the solid dot plus two ripple rings
+  // that scale outward and fade. Stagger animations by index for a flowing feel.
+  function txGroup(ringId, idx, x, y, r) {
+    const cx = x.toFixed(2), cy = y.toFixed(2);
+    const delay = (idx * 0.18).toFixed(2);
+    return `<g class="transducer" data-ring="${ringId}" data-idx="${idx}" style="animation-delay:${delay}s">
+              <circle class="tx-ripple"   cx="${cx}" cy="${cy}" r="${r}" style="animation-delay:${delay}s"/>
+              <circle class="tx-ripple tx-ripple-2" cx="${cx}" cy="${cy}" r="${r}" style="animation-delay:${(parseFloat(delay)+1.2).toFixed(2)}s"/>
+              <circle class="tx-dot"      cx="${cx}" cy="${cy}" r="${r}" style="animation-delay:${delay}s"/>
+            </g>`;
+  }
+
+  for (const ringId of ['head', 'heart', 'belly', 'butt']) {
+    const radius = SLICE_RADII[ringId];
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / 8;
+      const x = OCT_CENTER.x + radius * Math.cos(a);
+      const y = OCT_CENTER.y + radius * Math.sin(a);
+      inner += txGroup(ringId, i, x, y, 15);
+    }
+  }
+  // single FEET transducer at center — larger focal point
+  inner += txGroup('feet', 0, OCT_CENTER.x, OCT_CENTER.y, 32);
+
 
   svg.innerHTML = inner;
 
@@ -603,14 +1056,26 @@ function toggleMute(ringId) {
   if (btn) btn.classList.toggle('active', ch.mute);
   applyMuteSolo();
 }
+function setFaderValue(ringId, v) {
+  v = Math.max(0, Math.min(127, v|0));
+  state.channels[ringId].vol = v;
+  const pct = (v / 127 * 100).toFixed(2) + '%';
+  const pctRound = Math.round(v / 127 * 100);
+  const fill  = document.querySelector(`.fader-fill[data-fill="${ringId}"]`);
+  const thumb = document.querySelector(`.fader-thumb[data-thumb="${ringId}"]`);
+  const fader = document.querySelector(`.fader[data-ring="${ringId}"]`);
+  if (fill)  fill.style.height = pct;
+  if (thumb) thumb.style.bottom = pct;
+  if (fader) fader.setAttribute('aria-valuenow', v);
+  const vol = document.getElementById('vol-' + ringId);
+  const snd = document.getElementById('snd-' + ringId);
+  if (vol) vol.textContent = pctRound;
+  if (snd) snd.textContent = pctRound;
+  sendCC(ringId, v);
+}
+
 function adjustVolume(ringId, delta) {
-  const ch = state.channels[ringId];
-  ch.vol = Math.max(0, Math.min(127, ch.vol + delta));
-  const f = document.querySelector(`.fader[data-ring="${ringId}"]`);
-  if (f) f.value = ch.vol;
-  const v = document.getElementById('vol-' + ringId);
-  if (v) v.textContent = ch.vol;
-  sendCC(ringId, ch.vol);
+  setFaderValue(ringId, state.channels[ringId].vol + delta);
 }
 
 /* ---------------- channel strips ---------------- */
@@ -631,42 +1096,57 @@ function renderStrips() {
       <div class="meter-row">
         <div class="meter"><div class="fill" id="meter-${r.id}"></div></div>
         <div class="fader-wrap">
-          <input type="range" class="fader" min="0" max="127" value="${ch.vol}"
-                 orient="vertical" data-ring="${r.id}" />
+          <div class="fader" data-ring="${r.id}" role="slider"
+               aria-valuemin="0" aria-valuemax="127" aria-valuenow="${ch.vol}"
+               aria-label="${r.name} volume" tabindex="0">
+            <div class="fader-fill" data-fill="${r.id}" style="height:${(ch.vol/127*100).toFixed(2)}%"></div>
+            <div class="fader-thumb" data-thumb="${r.id}" style="bottom:${(ch.vol/127*100).toFixed(2)}%"></div>
+          </div>
         </div>
       </div>
 
-      <div class="cc-row">
-        <span>Volume</span>
-        <span class="cc" id="vol-${r.id}">${ch.vol}</span>
+      <div class="cc-stack">
+        <div class="cc-row"><span>Vibration</span><span class="cc" id="vol-${r.id}">${Math.round(ch.vol/127*100)}</span></div>
+        <div class="cc-row"><span>Sound</span><span class="cc" id="snd-${r.id}">${Math.round(ch.vol/127*100)}</span></div>
       </div>
-      <div class="cc-row">
-        <span>Noise</span>
-        <span class="cc">${Math.round(r.noiseMix * 100)}%</span>
-      </div>
-      <div class="cc-row">
-        <span>Decay</span>
-        <span class="cc">${r.decay.toFixed(2)}s</span>
-      </div>
-
-      <div class="strip-controls">
-        <button class="btn mute" data-act="mute" data-ring="${r.id}">Mute</button>
-        <button class="btn solo" data-act="solo" data-ring="${r.id}">Solo</button>
-      </div>
-
-      <div class="pad" data-ring="${r.id}">Play</div>
     `;
     root.appendChild(el);
   });
 
-  // wire faders
+  // wire custom faders — click anywhere on the track, or drag the thumb
   root.querySelectorAll('.fader').forEach(f => {
-    f.addEventListener('input', e => {
-      const ring = e.target.dataset.ring;
-      const v = parseInt(e.target.value, 10);
-      state.channels[ring].vol = v;
-      document.getElementById('vol-' + ring).textContent = v;
-      sendCC(ring, v);
+    const ring = f.dataset.ring;
+
+    function setFromY(clientY) {
+      const rect = f.getBoundingClientRect();
+      const ratio = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      const v = Math.round(ratio * 127);
+      setFaderValue(ring, v);
+    }
+
+    f.addEventListener('mousedown', e => {
+      e.preventDefault();
+      f.classList.add('active');
+      setFromY(e.clientY);
+      const onMove = ev => setFromY(ev.clientY);
+      const onUp = () => {
+        f.classList.remove('active');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    f.addEventListener('wheel', e => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 4 : -4;
+      adjustVolume(ring, delta);
+    }, { passive: false });
+
+    f.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp')   { e.preventDefault(); adjustVolume(ring, 4); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); adjustVolume(ring, -4); }
     });
   });
 
@@ -697,10 +1177,9 @@ function applyMuteSolo() {
   RINGS.forEach(r => {
     const ch = state.channels[r.id];
     const stripEl = document.querySelector(`.strip[data-ring="${r.id}"]`);
-    const bandEl  = document.querySelector(`.ring-band[data-ring="${r.id}"]`);
     const audible = !ch.mute && (!anySolo || ch.solo);
     if (stripEl) stripEl.classList.toggle('solo-dim', !audible);
-    if (bandEl)  bandEl.classList.toggle('muted', !audible);
+    document.querySelectorAll(`.ring-band[data-ring="${r.id}"]`).forEach(b => b.classList.toggle('muted', !audible));
   });
 }
 
@@ -716,11 +1195,10 @@ function triggerRing(ringId) {
   if (!r) return;
   if (!isAudible(ringId)) return;
 
-  const band = document.querySelector(`.ring-band[data-ring="${ringId}"]`);
-  if (band) {
-    band.classList.add('firing');
-    setTimeout(() => band.classList.remove('firing'), 220);
-  }
+  document.querySelectorAll(`.ring-band[data-ring="${ringId}"]`).forEach(b => {
+    b.classList.add('firing');
+    setTimeout(() => b.classList.remove('firing'), 220);
+  });
   document.querySelectorAll(`.transducer[data-ring="${ringId}"]`).forEach(t => {
     t.classList.add('firing');
     setTimeout(() => t.classList.remove('firing'), 220);
@@ -747,12 +1225,11 @@ function triggerTransducer(ringId, idx) {
     dot.classList.add('firing');
     setTimeout(() => dot.classList.remove('firing'), 220);
   }
-  // soft glow on the band too
-  const band = document.querySelector(`.ring-band[data-ring="${ringId}"]`);
-  if (band) {
-    band.classList.add('firing');
-    setTimeout(() => band.classList.remove('firing'), 140);
-  }
+  // soft glow on the band too — all slices for this ring
+  document.querySelectorAll(`.ring-band[data-ring="${ringId}"]`).forEach(b => {
+    b.classList.add('firing');
+    setTimeout(() => b.classList.remove('firing'), 140);
+  });
 
   bumpMeter(ringId, 0.7);
 
@@ -944,8 +1421,9 @@ function applyVisualizer() {
   for (const r of RINGS) {
     const lvl = audio.levels[r.id] || 0;
     // pulse driven by CSS variable so hover/selected states still compose
-    const band = document.querySelector(`.ring-band[data-ring="${r.id}"]`);
-    if (band) band.style.setProperty('--pulse', lvl.toFixed(3));
+    document.querySelectorAll(`.ring-band[data-ring="${r.id}"]`).forEach(b => {
+      b.style.setProperty('--pulse', lvl.toFixed(3));
+    });
 
     document.querySelectorAll(`.transducer[data-ring="${r.id}"]`).forEach(d => {
       d.style.setProperty('--pulse', lvl.toFixed(3));
@@ -1036,9 +1514,10 @@ document.getElementById('audio-toggle').addEventListener('click', async () => {
   if (audio.ctx.state === 'suspended') await audio.ctx.resume();
   audio.enabled = !audio.enabled;
   const btn = document.getElementById('audio-toggle');
-  btn.textContent = audio.enabled ? 'Audio on' : 'Enable audio';
-  btn.style.background = audio.enabled ? 'rgba(52,199,89,0.20)' : '';
-  btn.style.color = audio.enabled ? '#34c759' : '';
+  btn.classList.toggle('on', audio.enabled);
+  btn.setAttribute('aria-pressed', String(audio.enabled));
+  const label = btn.querySelector('.audio-label');
+  if (label) label.textContent = audio.enabled ? 'Audio on' : 'Audio off';
 });
 
 // keep master in sync with audio
@@ -1081,9 +1560,249 @@ function hideTooltip() {
   tooltipEl.classList.remove('visible');
 }
 
+/* ============================================================
+   CHANNEL VISUALIZER — 1 master track + 5 overlapping zone waves
+   Lives at the top of the Channels rail. Falls back to procedural
+   animation; drives off the live FFT when audio is enabled.
+   Preset selection re-tunes the master rhythm + per-zone amplitude.
+   ============================================================ */
+const VIZ_PRESET = {
+  breath:   { masterFreq: 1.2, masterRate: 0.55, intensity: 0.9 },
+  energy:   { masterFreq: 2.4, masterRate: 1.30, intensity: 1.4 },
+  relax:    { masterFreq: 0.9, masterRate: 0.40, intensity: 0.7 },
+  creative: { masterFreq: 1.8, masterRate: 0.85, intensity: 1.1 },
+};
+
+function startChannelVisualizer() {
+  const canvas = document.getElementById('viz-canvas');
+  if (!canvas) return;
+  const cctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    canvas.width  = Math.max(1, Math.round(rect.width  * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  }
+  resize();
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  else window.addEventListener('resize', resize);
+
+  // 5 overlay tracks, body-down — each gets its own freq + drift rate
+  const overlays = [
+    { id: 'head',  color: '#f0f0f0', amp: 0.26, freq: 3.6, rate: 1.10, width: 1.0, alpha: 0.65 },
+    { id: 'heart', color: '#d0d0d0', amp: 0.32, freq: 2.6, rate: 0.92, width: 1.0, alpha: 0.65 },
+    { id: 'belly', color: '#a0a0a0', amp: 0.40, freq: 1.9, rate: 0.78, width: 1.1, alpha: 0.75 },
+    { id: 'butt',  color: '#7a7a7a', amp: 0.48, freq: 1.3, rate: 0.58, width: 1.2, alpha: 0.85 },
+    { id: 'feet',  color: '#5a5a5a', amp: 0.56, freq: 0.9, rate: 0.42, width: 1.4, alpha: 0.95 },
+  ];
+
+  function buildPath(w, h, midY, freq, phase, ampPx, samples) {
+    cctx.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const u = i / samples;
+      const x = u * w;
+      const env = 0.65 + 0.35 * Math.sin(u * Math.PI * 1.6 + phase * 0.25);
+      let y = Math.sin(u * freq * Math.PI * 2 + phase) * env;
+      y += 0.18 * Math.sin(u * freq * Math.PI * 4 + phase * 1.7);
+      y = midY + y * ampPx;
+      if (i === 0) cctx.moveTo(x, y); else cctx.lineTo(x, y);
+    }
+  }
+
+  const t0 = performance.now();
+  const channelVol = id => (state.channels[id]?.vol ?? 100) / 127;
+
+  function frame() {
+    const t = (performance.now() - t0) / 1000;
+    const w = canvas.width, h = canvas.height;
+    cctx.clearRect(0, 0, w, h);
+    const midY = h / 2;
+
+    const cfg = VIZ_PRESET[presetState?.active] || VIZ_PRESET.breath;
+    const live = audio && audio.levels && audio.enabled ? audio.levels : null;
+
+    // Per-zone drive: live FFT level when audio is on, else preset channel volume
+    const drive = id => live ? live[id] : channelVol(id) * 0.85;
+    const masterEnergy = (drive('head') + drive('heart') + drive('belly') + drive('butt') + drive('feet')) / 5;
+
+    // Additive blending so the dark zones still contribute light over black
+    cctx.globalCompositeOperation = 'lighter';
+
+    // ---- MAIN TRACK ---- preset-tuned freq + rate
+    const phaseMain = t * cfg.masterRate;
+    const ampMain = h * (0.22 + masterEnergy * 0.30) * cfg.intensity;
+    cctx.save();
+    cctx.shadowColor = 'rgba(255,255,255,0.45)';
+    cctx.shadowBlur = 10 * dpr;
+    buildPath(w, h, midY, cfg.masterFreq, phaseMain, ampMain, 128);
+    cctx.lineWidth = 1.7 * dpr;
+    cctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    cctx.stroke();
+    cctx.restore();
+
+    // ---- OVERLAYS ---- amplitude rides preset's per-zone volume
+    for (const o of overlays) {
+      const lvl = drive(o.id);
+      const phase = t * o.rate * cfg.masterRate + o.freq * 0.7;
+      const ampPx = h * o.amp * 0.5 * (0.35 + lvl * 1.1) * cfg.intensity;
+      buildPath(w, h, midY, o.freq, phase, ampPx, 96);
+      cctx.lineWidth = o.width * dpr;
+      cctx.globalAlpha = o.alpha;
+      cctx.strokeStyle = o.color;
+      cctx.stroke();
+    }
+
+    cctx.globalAlpha = 1;
+    cctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================
+   TRANSPORT — Restart / Play / Stop
+   Play triggers a heartbeat-like rippling pattern: feet → head
+   on each beat, with a softer second beat (lub-dub).
+   ============================================================ */
+const player = { playing: false };
+const RIPPLE_ORDER = ['feet', 'butt', 'belly', 'heart', 'head'];
+let heartbeatTimer = null;
+let heartbeatTimeouts = [];
+
+function clearHeartbeatTimeouts() {
+  heartbeatTimeouts.forEach(t => clearTimeout(t));
+  heartbeatTimeouts = [];
+}
+
+function ripple(rings, stagger = 70) {
+  rings.forEach((id, i) => {
+    const t = setTimeout(() => triggerRing(id), i * stagger);
+    heartbeatTimeouts.push(t);
+  });
+}
+
+function fireHeartbeat() {
+  // "Lub" — full ripple from feet to head
+  ripple(RIPPLE_ORDER, 70);
+  // "Dub" — softer, shorter ripple, only the lower zones
+  const dub = setTimeout(() => ripple(['feet', 'butt', 'belly'], 70), 320);
+  heartbeatTimeouts.push(dub);
+}
+
+async function ensureAudioOn() {
+  if (audio.enabled) return;
+  initAudio();
+  if (audio.ctx.state === 'suspended') await audio.ctx.resume();
+  audio.enabled = true;
+  const btn = document.getElementById('audio-toggle');
+  if (btn) {
+    btn.classList.add('on');
+    btn.setAttribute('aria-pressed', 'true');
+    const label = btn.querySelector('.audio-label');
+    if (label) label.textContent = 'Audio on';
+  }
+}
+
+async function startHeartbeat() {
+  await ensureAudioOn();
+  fireHeartbeat();
+  heartbeatTimer = setInterval(fireHeartbeat, 1200);
+}
+
+function stopHeartbeat() {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  clearHeartbeatTimeouts();
+}
+
+function wireTransport() {
+  const playBtn = document.getElementById('btn-play');
+  const stopBtn = document.getElementById('btn-stop');
+  const restartBtn = document.getElementById('btn-restart');
+
+  function renderPlay() {
+    playBtn.innerHTML = player.playing ? '&#10074;&#10074;' : '&#9654;';
+    playBtn.setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
+  }
+
+  playBtn.addEventListener('click', () => {
+    player.playing = !player.playing;
+    renderPlay();
+    if (player.playing) startHeartbeat(); else stopHeartbeat();
+  });
+  stopBtn.addEventListener('click', () => {
+    player.playing = false;
+    renderPlay();
+    stopHeartbeat();
+  });
+  restartBtn.addEventListener('click', () => {
+    restartBtn.style.transform = 'translateX(-3px)';
+    restartBtn.style.transition = 'transform 200ms ease-out';
+    setTimeout(() => {
+      restartBtn.style.transition = '';
+      restartBtn.style.transform = '';
+    }, 220);
+    if (player.playing) {
+      stopHeartbeat();
+      startHeartbeat();
+    }
+  });
+}
+
+/* ============================================================
+   VIBRATION PRESETS — body-mix recipes per intention
+   Selecting a preset overwrites all 5 channel volumes (and
+   updates the strip faders + MIDI CCs to match).
+   ============================================================ */
+const PRESETS = [
+  { id: 'breath',   name: 'Breath',
+    // long, soft expansion — heart + belly carry, head airy, feet anchored
+    mix: { head: 60,  heart: 110, belly: 100, butt: 70,  feet: 90  } },
+  { id: 'energy',   name: 'Energy',
+    // bright + driving — head & heart lead, belly punches, butt minimal
+    mix: { head: 120, heart: 115, belly: 95,  butt: 80,  feet: 70  } },
+  { id: 'relax',    name: 'Relax',
+    // slow & deep — feet & butt dominate, head whisper-quiet
+    mix: { head: 35,  heart: 70,  belly: 95,  butt: 115, feet: 125 } },
+  { id: 'creative', name: 'Creative',
+    // balanced spread with a lifted head — keeps everything alive
+    mix: { head: 100, heart: 95,  belly: 90,  butt: 95,  feet: 105 } },
+];
+
+const presetState = { active: 'breath' };
+
+function renderPresets() {
+  const root = document.getElementById('presets');
+  root.innerHTML = PRESETS.map(p => `
+    <button class="preset-chip ${p.id === presetState.active ? 'active' : ''}" data-id="${p.id}">
+      <span class="pdot"></span>${p.name}
+    </button>
+  `).join('');
+  root.querySelectorAll('.preset-chip').forEach(btn => {
+    btn.addEventListener('click', () => applyPreset(btn.dataset.id));
+  });
+}
+
+function applyPreset(id) {
+  const p = PRESETS.find(x => x.id === id);
+  if (!p) return;
+  presetState.active = id;
+  for (const ringId of Object.keys(p.mix)) {
+    setFaderValue(ringId, p.mix[ringId]);
+  }
+  document.querySelectorAll('.preset-chip').forEach(b => {
+    b.classList.toggle('active', b.dataset.id === id);
+  });
+}
+
 /* ---------------- init ---------------- */
 renderOctagon();
 renderStrips();
+renderPresets();
+applyPreset(presetState.active);
+wireTransport();
+startChannelVisualizer();
 initMIDI();
 </script>
 </body>
